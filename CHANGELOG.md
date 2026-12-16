@@ -6,6 +6,9 @@ All notable changes to Roost HQ. Releases are git tags (`v0.1.0`); the default
 ## Unreleased
 
 ### Added
+- Wall display: the signed-in person's token balance is now much larger and pinned at the
+  top of their panel, together with the Rules, My stats and Status buttons, so they stay in
+  view while scrolling down the chores. (They used to scroll away with the list.)
 - The wall display has a volume and mute button next to the screensaver and full-screen
   buttons. It sets one volume for everything that display plays (chimes, game sounds,
   uploaded sounds and the Learning animal sounds), is remembered on that device only, and

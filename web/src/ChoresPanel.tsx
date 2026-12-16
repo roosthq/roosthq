@@ -164,6 +164,7 @@ function ChoresPanel({
   locationId,
   refreshSignal,
   showPending = false,
+  hideBalance = false,
 }: {
   me: Actor;
   client?: ChoreClient;
@@ -180,6 +181,9 @@ function ChoresPanel({
   // refetch from outside - the kiosk uses this so a chore claimed/finished on
   // someone else's phone shows up here without a page reload.
   refreshSignal?: number;
+  // The kiosk shows the signed-in person's balance in its own pinned bar above
+  // the scrolling area, so the copy at the top of this list is redundant there.
+  hideBalance?: boolean;
 }) {
   const isAdult = me.role === 'OWNER' || me.role === 'FAMILY_MANAGER' || me.role === 'ADULT';
   const isTopManager = me.role === 'OWNER' || me.role === 'FAMILY_MANAGER';
@@ -1030,7 +1034,7 @@ function ChoresPanel({
         </div>
       </div>
 
-      {today && !myTokensOff && (
+      {today && !myTokensOff && !hideBalance && (
         <div className="mt-2">
           <TokenBadge icon={tokenIcon} amount={myBalance} label={tokenName} size="lg" />
         </div>

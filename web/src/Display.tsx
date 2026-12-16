@@ -32,6 +32,7 @@ const KioskTestPanel = lazyBoundary(() => import('./KioskTestPanel'));
 import { setTokensBadgeEnabled, formatTokenAmount } from './TokenBadge';
 import { setSoundAssignments, type SoundAssignment } from './sounds';
 import KioskVolume from './KioskVolume';
+import KioskTokenBar from './KioskTokenBar';
 import ChoresPanel from './ChoresPanel';
 const PrizesPanel = lazyBoundary(() => import('./PrizesPanel'));
 const MiniGamesKidView = lazyBoundary(() => import('./MiniGamesKidView'));
@@ -1155,43 +1156,53 @@ export default function Display() {
                     Switch / lock
                   </button>
                 </div>
+                {/* Pinned with the name bar (outside the scrolling list below),
+                    so the token count and the quick look-ups stay on screen
+                    however far down the chores are scrolled: the balance
+                    big enough to read from across the room, then rules, your
+                    own stats and your status - the things the main app's own
+                    pages give everyone without switching to a phone. */}
+                <div className="mt-2 flex shrink-0 flex-wrap items-center gap-2">
+                  {famOn('tokens') && kioskChoreClient && !members.find((m) => m.id === active.user.id)?.tokensDisabled && (
+                    <KioskTokenBar
+                      client={kioskChoreClient}
+                      userId={active.user.id}
+                      tokenIcon={tokenIcon}
+                      tokenName={tokenName}
+                      refreshSignal={dataRefreshSignal}
+                    />
+                  )}
+                  {famOn('rules') && (
+                    <button onClick={() => setKioskRulesOpen(true)} className="flex items-center gap-1.5 rounded border px-3 py-2 text-sm hover:bg-slate-50">
+                      <LucideIcon name="clipboard-list" slot="kiosk.rules" size={16} /> Rules
+                    </button>
+                  )}
+                  <button onClick={() => setKioskStatsOpen(true)} className="flex items-center gap-1.5 rounded border px-3 py-2 text-sm hover:bg-slate-50">
+                    <LucideIcon name="emoji_1f4ca" slot="kiosk.stats" size={16} /> My stats
+                  </button>
+                  <button
+                    onClick={() => {
+                      api.presenceMine(active.token).then((p) => {
+                        setMyPresence(p);
+                        setPresenceOpen(true);
+                      });
+                    }}
+                    className="flex items-center gap-1.5 rounded border px-3 py-2 text-sm hover:bg-slate-50"
+                  >
+                    <LucideIcon
+                      name={active.user.presenceStatus === 'VACATION' ? 'plane' : active.user.presenceStatus === 'AWAY' ? 'moon' : 'house'}
+                      slot={active.user.presenceStatus === 'VACATION' ? 'badge.presenceVacation' : active.user.presenceStatus === 'AWAY' ? 'badge.presenceAway' : 'badge.presenceHome'}
+                      size={16}
+                    />
+                    Status
+                  </button>
+                </div>
                 {showLearningGames && !isAdult && (
                   <div className="mt-2 shrink-0">
                     <StickerShelf userId={active.user.id} kioskToken={active.token} refreshKey={learningSubject} onOpen={() => setStickerBookOpen(true)} />
                   </div>
                 )}
                 <div className="mt-3 min-h-0 flex-1 space-y-4 overflow-y-auto" style={{ touchAction: 'pan-y' }}>
-                  {/* Same things the main app's own pages give everyone -
-                      rules and your own stats - reachable without switching
-                      to a phone/tablet just to look at them. Kept at the very
-                      top since they're a quick look-up, not something to dig
-                      for under the chores list. */}
-                  <div className="flex flex-wrap gap-2">
-                    {famOn('rules') && (
-                    <button onClick={() => setKioskRulesOpen(true)} className="flex items-center gap-1.5 rounded border px-3 py-2 text-sm hover:bg-slate-50">
-                      <LucideIcon name="clipboard-list" slot="kiosk.rules" size={16} /> Rules
-                    </button>
-                    )}
-                    <button onClick={() => setKioskStatsOpen(true)} className="flex items-center gap-1.5 rounded border px-3 py-2 text-sm hover:bg-slate-50">
-                      <LucideIcon name="emoji_1f4ca" slot="kiosk.stats" size={16} /> My stats
-                    </button>
-                    <button
-                      onClick={() => {
-                        api.presenceMine(active.token).then((p) => {
-                          setMyPresence(p);
-                          setPresenceOpen(true);
-                        });
-                      }}
-                      className="flex items-center gap-1.5 rounded border px-3 py-2 text-sm hover:bg-slate-50"
-                    >
-                      <LucideIcon
-                        name={active.user.presenceStatus === 'VACATION' ? 'plane' : active.user.presenceStatus === 'AWAY' ? 'moon' : 'house'}
-                        slot={active.user.presenceStatus === 'VACATION' ? 'badge.presenceVacation' : active.user.presenceStatus === 'AWAY' ? 'badge.presenceAway' : 'badge.presenceHome'}
-                        size={16}
-                      />
-                      Status
-                    </button>
-                  </div>
                   {isAdult && kioskChoreClient && kioskPrizeClient && (
                     <PendingPanel
                       chores={chores}
@@ -1218,6 +1229,7 @@ export default function Display() {
                         me={active.user}
                         client={kioskChoreClient}
                         variant="today"
+                        hideBalance
                         locationId={config.locationId}
                         refreshSignal={dataRefreshSignal}
                       />
