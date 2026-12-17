@@ -11,6 +11,21 @@ import LucideIcon from '../LucideIcon';
 import { formatDate } from '../dateFormat';
 import { celebrate } from '../celebrate';
 import { usePaginatedList } from '../usePaginatedList';
+import { AMBER, tint, tintBorder } from '../tint';
+import {
+  ArchiveSection,
+  MyWaitingRequests,
+  PASS_GRID,
+  PoolInfo,
+  PRIZE_GRID,
+  PrizeCard,
+  RequestHistory,
+  Row,
+  SectionTitle,
+  StoreTabs,
+  WaitingRequests,
+  type StoreTab,
+} from '../StoreParts';
 
 // Store cards are all the same horizontal-rectangle shape (see the grid
 // above) - the crop tool matches it, so what you select is exactly what the
@@ -20,6 +35,8 @@ const PRIZE_CROP_ASPECT = 16 / 9;
 // Same array + Set<number> toggle-button convention as ChoresPanel's own
 // "Day(s) of week" picker - not shared/exported there, so mirrored locally.
 const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+type TabId = 'prizes' | 'passes' | 'pool';
 
 export default function StorePage({
   me,
@@ -39,6 +56,7 @@ export default function StorePage({
   const isTopManager = me.role === 'OWNER' || me.role === 'FAMILY_MANAGER';
   // Store is prizes only now. Games and Learning live on /play, Awards on
   // /profile?tab=awards (old /store?tab= links are redirected in App/KidApp).
+  // The Store's own sub-nav is ?tab=prizes|passes|pool.
   const [params, setParams] = useSearchParams();
   const { alert, confirm } = useDialog();
   const [family, setFamily] = useState<FamilySettings | null>(null);
@@ -68,15 +86,21 @@ export default function StorePage({
   const [locationFilter, setLocationFilter] = useState('');
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<StorePrize | null>(null);
+  // What a brand-new prize starts as - the tab you are on decides it, so "Add"
+  // on Quick Passes opens a pass and on Prize Pool opens an award-only prize.
+  const [formDefaults, setFormDefaults] = useState<PrizeFormDefaults | undefined>(undefined);
   const [viewing, setViewing] = useState<StorePrize | null>(null);
   const [suggesting, setSuggesting] = useState(false);
+  // Bumped after anything that changes what the paginated sections (request
+  // history, archives) show, so they reload.
+  const [reloadKey, setReloadKey] = useState(0);
 
   const refresh = useCallback(async () => {
-    // take=200, no "load more" here on purpose: pending/eventsToFulfill/
-    // eventsDone below are all derived from this SAME array, and pending
-    // requests specifically are a live action queue an adult needs to see
-    // ALL of, not just the newest page - paginating this would risk an
-    // older still-unactioned request silently scrolling out of reach.
+    // take=200, no "load more" here on purpose: pending/eventsToFulfill
+    // below are derived from this SAME array, and pending requests
+    // specifically are a live action queue an adult needs to see ALL of,
+    // not just the newest page - paginating this would risk an older
+    // still-unactioned request silently scrolling out of reach.
     const [p, b, r] = await Promise.all([
       api.prizes(),
       api.tokenBalance(),
@@ -88,6 +112,11 @@ export default function StorePage({
     setStoreLoaded(true);
     if (isAdult) api.listUsers().then(setMembers).catch(() => setMembers([]));
   }, [isAdult, me.id]);
+  // Refresh the live lists AND the paginated sections.
+  const afterChange = useCallback(async () => {
+    await refresh();
+    setReloadKey((k) => k + 1);
+  }, [refresh]);
 
   const memberName = (id: string) => members.find((m) => m.id === id)?.displayName ?? 'Someone';
   // A redemption's own `prize` field is deliberately thin (name/cost/type
@@ -112,6 +141,21 @@ export default function StorePage({
   const highlightRedemptionRef = useRef<HTMLLIElement | null>(null);
   const highlightSuggestionRef = useRef<HTMLLIElement | null>(null);
   const deepLinkHandled = useRef(false);
+
+  const setTab = useCallback(
+    (id: TabId) => {
+      setParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          next.set('tab', id);
+          return next;
+        },
+        { replace: true },
+      );
+    },
+    [setParams],
+  );
+
   useEffect(() => {
     if (!storeLoaded || deepLinkHandled.current || (!dlRedemptionId && !dlSuggestionId)) return;
     deepLinkHandled.current = true;
@@ -124,6 +168,10 @@ export default function StorePage({
       },
       { replace: true },
     );
+    // The thing being pointed at may live on a different sub-nav tab than the
+    // one showing; switch first, then scroll once it has rendered.
+    const scrollTo = (el: React.RefObject<HTMLLIElement | null>) =>
+      window.setTimeout(() => el.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 150);
     if (dlRedemptionId) {
       const r = history.find((x) => x.id === dlRedemptionId);
       if (!r) {
@@ -138,16 +186,18 @@ export default function StorePage({
               : `"${r.prize.name}" was already declined${who ? ` by ${who}` : ''} and refunded - nothing left to do.`,
         });
       } else {
-        highlightRedemptionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        setTab(r.prize.type === 'PASS' ? 'passes' : 'prizes');
+        scrollTo(highlightRedemptionRef);
       }
     } else if (dlSuggestionId) {
       const p = prizes.find((x) => x.id === dlSuggestionId);
       if (!p) {
-        setDeepLinkNotice({ kind: 'missing', text: 'That suggestion was already declined and removed - nothing left to do.' });
+        setDeepLinkNotice({ kind: 'missing', text: 'That request is no longer in the store - it may have been declined or deleted. Check the wishlist history.' });
       } else if (!p.suggested) {
         setDeepLinkNotice({ kind: 'resolved', text: `"${p.name}" was already reviewed and added to the store - nothing left to do.` });
       } else {
-        highlightSuggestionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        setTab('prizes');
+        scrollTo(highlightSuggestionRef);
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once, guarded by deepLinkHandled
@@ -220,7 +270,7 @@ export default function StorePage({
     try {
       await api.redeemPrize(p.id);
       setViewing(null);
-      await refresh();
+      await afterChange();
     } catch {
       await alert('Could not redeem - not enough ' + tokenName + '?');
     }
@@ -237,29 +287,33 @@ export default function StorePage({
       return;
     try {
       await api.redeemPrize(p.id, quantity);
-      await refresh();
+      await afterChange();
     } catch (e) {
       await alert(e instanceof Error ? e.message : 'Could not redeem that.');
     }
   }
 
   async function del(p: StorePrize) {
-    if (!(await confirm(`Delete "${p.name}"?`, { danger: true, confirmLabel: 'Delete' }))) return;
+    if (!(await confirm(`Permanently delete "${p.name}"? This can't be undone.`, { danger: true, confirmLabel: 'Delete' }))) return;
     await api.deletePrize(p.id);
     setViewing(null);
-    await refresh();
+    await afterChange();
   }
 
-  async function rejectSuggestion(p: StorePrize) {
-    if (!(await confirm(`Decline "${p.name}"?`, { danger: true, confirmLabel: 'Decline' }))) return;
-    await api.deletePrize(p.id);
-    await refresh();
+  async function declineRequest(p: StorePrize) {
+    if (!(await confirm(`Decline "${p.name}"? It moves to the wishlist history, where you can bring it back or delete it for good.`, { danger: true, confirmLabel: 'Decline' }))) return;
+    try {
+      await api.declinePrizeRequest(p.id);
+      await afterChange();
+    } catch (e) {
+      await alert(e instanceof Error ? e.message : 'Could not decline that request.');
+    }
   }
 
   async function toggleArchive(p: StorePrize) {
     await api.updatePrize(p.id, { archived: !p.archived });
     setViewing(null);
-    await refresh();
+    await afterChange();
   }
 
   async function markUsed(redemptionId: string, used: boolean) {
@@ -290,32 +344,140 @@ export default function StorePage({
     }
   }
 
-  // PASS gets its own "Quick Passes" section (see below) with a compact
-  // stepper card instead of the browse-then-detail-modal flow the rest of
-  // the store uses - Casey's own instruction: "should be quick and kid
-  // friendly", and a separate section so it doesn't get lost in the grid.
-  // AWARD_ONLY gets its own adult-only "Prize Pool" section too - Casey's
-  // own instruction: mixed into the regular grid (with just a small "award
-  // only" tag) was easy to miss/confuse for a real store item. Kids never
-  // see these at all regardless (server's visibleTo() hides them outright),
-  // so there's nothing to split for the kid-facing view.
+  // The three store sections. Quick Passes (PASS) get a compact stepper card
+  // instead of the browse-then-detail-modal flow - Casey's own instruction:
+  // "should be quick and kid friendly". The Prize Pool (AWARD_ONLY) is
+  // adult-only: kids never see these at all (the server's visibleTo() hides
+  // them outright), they are only reachable through a reward game's pool.
   // A family-wide prize (no location set) always shows regardless of the
   // filter - same "global + this location" convention used everywhere
   // else a location scopes something in this app (chores, calendars).
   const matchesLocationFilter = (p: StorePrize) => !locationFilter || !p.location || p.location.id === locationFilter;
-  const activePrizes = prizes.filter(
-    (p) => !p.archived && !p.suggested && p.type !== 'PASS' && p.visibility !== 'AWARD_ONLY' && matchesLocationFilter(p),
-  );
-  const activePasses = prizes.filter((p) => !p.archived && !p.suggested && p.type === 'PASS' && matchesLocationFilter(p));
-  const poolPrizes = prizes.filter((p) => !p.archived && !p.suggested && p.visibility === 'AWARD_ONLY' && matchesLocationFilter(p));
-  const archivedPrizes = prizes.filter((p) => p.archived && matchesLocationFilter(p));
-  // Adults: every pending wishlist item, family-wide. Kids: only ever their
-  // own (the server hides everyone else's suggestions from them).
-  const suggestions = prizes.filter((p) => p.suggested);
+  const live = (p: StorePrize) => !p.archived && !p.suggested && matchesLocationFilter(p);
+  const activePrizes = prizes.filter((p) => live(p) && p.type !== 'PASS' && p.visibility !== 'AWARD_ONLY');
+  const activePasses = prizes.filter((p) => live(p) && p.type === 'PASS' && p.visibility !== 'AWARD_ONLY');
+  const poolPrizes = prizes.filter((p) => live(p) && p.visibility === 'AWARD_ONLY');
+  // Adults: every pending wishlist request, family-wide. Kids: only ever
+  // their own (the server hides everyone else's from them).
+  const requests = prizes.filter((p) => p.suggested);
   const pending = history.filter((r) => r.status === 'REQUESTED');
+  const pendingPasses = pending.filter((r) => r.prize.type === 'PASS');
+  const pendingOther = pending.filter((r) => r.prize.type !== 'PASS');
   const eventsToFulfill = history.filter((r) => r.status === 'FULFILLED' && r.prize.type === 'EVENT' && !r.usedAt);
   // Claimed events - adults can un-claim one that was ticked off by mistake.
   const eventsDone = history.filter((r) => r.status === 'FULFILLED' && r.prize.type === 'EVENT' && !!r.usedAt);
+
+  const tabs: (StoreTab & { id: TabId })[] = [
+    { id: 'prizes', label: 'Prizes', icon: TYPE_TAG.ITEM.icon, slot: TYPE_TAG.ITEM.slot, waiting: isAdult ? requests.length + pendingOther.length : 0 },
+    ...(isAdult || activePasses.length > 0
+      ? [{ id: 'passes' as const, label: 'Quick passes', short: 'Passes', icon: TYPE_TAG.PASS.icon, slot: TYPE_TAG.PASS.slot, waiting: isAdult ? pendingPasses.length : 0 }]
+      : []),
+    ...(isAdult ? [{ id: 'pool' as const, label: 'Prize pool', short: 'Pool', icon: 'gamepad-2', slot: 'store.awardOnly', waiting: 0 }] : []),
+  ];
+  const tabParam = params.get('tab');
+  const tab: TabId = tabs.some((t) => t.id === tabParam) ? (tabParam as TabId) : 'prizes';
+
+  function openForm(prize: StorePrize | null, defaults?: PrizeFormDefaults) {
+    setEditing(prize);
+    setFormDefaults(defaults);
+    setFormOpen(true);
+  }
+  const addLabel = tab === 'passes' ? '+ Add quick pass' : tab === 'pool' ? '+ Add pool prize' : '+ Add prize';
+  const addDefaults: PrizeFormDefaults | undefined = tab === 'passes' ? { type: 'PASS' } : tab === 'pool' ? { visibility: 'AWARD_ONLY' } : undefined;
+
+  const locationFilterEl =
+    allLocations.length > 1 ? (
+      <div className="mt-3 flex items-center gap-2 text-sm">
+        <LucideIcon name="map-pin" size={14} />
+        <select value={locationFilter} onChange={(e) => setLocationFilter(e.target.value)} className="rounded border px-2 py-1.5 text-sm" aria-label="Filter by location">
+          <option value="">All locations</option>
+          {allLocations.map((l) => (
+            <option key={l.id} value={l.id}>
+              {l.name}
+            </option>
+          ))}
+        </select>
+      </div>
+    ) : null;
+
+  const emptyGrid = (text: string) => <p className="mt-3 rounded-xl border border-dashed p-6 text-center text-sm text-slate-400">{text}</p>;
+  const prizeCards = (list: StorePrize[]) => (
+    <ul className={`mt-3 ${PRIZE_GRID}`}>
+      {list.map((p) => (
+        <li key={p.id}>
+          <PrizeCard prize={p} tokenIcon={tokenIcon} onOpen={() => setViewing(p)} />
+        </li>
+      ))}
+    </ul>
+  );
+
+  // Purchases waiting on an adult. Full list (not paginated) on purpose, see
+  // refresh() - an unanswered one must never scroll out of reach.
+  const purchasesWaiting = (rows: Redemption[]) =>
+    isAdult && rows.length > 0 ? (
+      <section className="mt-4 rounded-xl border-2 p-3" style={{ borderColor: tintBorder(AMBER), background: tint(AMBER).background }}>
+        <div className="flex items-start gap-2">
+          <span className="mt-0.5 shrink-0" style={{ color: tint(AMBER).color }}>
+            <LucideIcon name="shopping-bag" size={20} />
+          </span>
+          <div className="min-w-0">
+            <h3 className="text-base font-semibold" style={{ color: tint(AMBER).color }}>
+              {rows.length === 1 ? '1 purchase is waiting for you' : `${rows.length} purchases are waiting for you`}
+            </h3>
+            <p className="text-xs text-slate-500">Tokens are already spent. Mark it handed over, or reject it to refund them.</p>
+          </div>
+        </div>
+        <ul className="mt-3 space-y-2">
+          {rows.map((r) => (
+            <Row
+              key={r.id}
+              highlight={r.id === dlRedemptionId}
+              rowRef={r.id === dlRedemptionId ? highlightRedemptionRef : undefined}
+              actions={
+                <>
+                  <button
+                    onClick={async (e) => {
+                      await api.fulfillRedemption(r.id);
+                      celebrate(e.currentTarget, 'redemptionFulfilled');
+                      await afterChange();
+                    }}
+                    className="rounded-lg bg-green-600 px-3 py-2 text-sm font-medium text-white hover:bg-green-500 sm:py-1.5"
+                  >
+                    {/* "Fulfilled" reads wrong for a PASS - it's not a
+                        physical handoff, it's a permission being granted. */}
+                    {r.prize.type === 'PASS' ? 'Grant' : 'Fulfilled'}
+                  </button>
+                  <button
+                    onClick={async () => {
+                      await api.rejectRedemption(r.id);
+                      await afterChange();
+                    }}
+                    className="rounded-lg border px-3 py-2 text-sm font-medium hover:bg-slate-50 sm:py-1.5"
+                  >
+                    Reject &amp; refund
+                  </button>
+                </>
+              }
+            >
+              <p className="break-words">
+                <strong className="font-semibold">{memberName(r.userId)}</strong> wants{' '}
+                {prizeById(r.prizeId) ? (
+                  <button onClick={() => setViewing(prizeById(r.prizeId)!)} className="font-medium text-blue-600 hover:underline">
+                    {r.prize.name}
+                  </button>
+                ) : (
+                  r.prize.name
+                )}
+                {r.prize.type === 'PASS' && r.quantity > 1 && ` (${formatPassQuantity(prizeById(r.prizeId) ?? r.prize, r.quantity)})`}
+              </p>
+              <p className="mt-0.5 flex items-center gap-1 text-xs text-slate-400">
+                Asked {formatDate(r.requestedAt)} · <TokenBadge icon={tokenIcon} amount={r.tokensSpent} />
+              </p>
+            </Row>
+          ))}
+        </ul>
+      </section>
+    ) : null;
 
   return (
     <div>
@@ -341,20 +503,14 @@ export default function StorePage({
             <button
               onClick={() => setSuggesting(true)}
               disabled={presenceBlocked}
-              className="rounded bg-slate-800 px-3 py-1.5 text-sm text-white hover:bg-slate-700 disabled:opacity-40 disabled:hover:bg-slate-800"
+              className="rounded-lg bg-slate-800 px-3 py-2 text-sm text-white hover:bg-slate-700 disabled:opacity-40 disabled:hover:bg-slate-800"
             >
               + Request a prize
             </button>
           )}
           {isAdult && (
-            <button
-              onClick={() => {
-                setEditing(null);
-                setFormOpen(true);
-              }}
-              className="rounded bg-slate-800 px-3 py-1.5 text-sm text-white hover:bg-slate-700"
-            >
-              + Add prize
+            <button onClick={() => openForm(null, addDefaults)} className="rounded-lg bg-slate-800 px-3 py-2 text-sm text-white hover:bg-slate-700">
+              {addLabel}
             </button>
           )}
         </div>
@@ -364,367 +520,257 @@ export default function StorePage({
         <p className="mt-4 text-sm text-slate-500">
           The store is turned off for this family.{isAdult ? ' Enable it under Family Settings → Features.' : ''}
         </p>
+      ) : !storeLoaded ? (
+        <p className="mt-4 text-sm text-slate-400">Loading…</p>
       ) : (
         <>
-      {allLocations.length > 1 && (
-        <div className="mt-3 flex items-center gap-2 text-sm">
-          <span className="text-slate-500">📍</span>
-          <select
-            value={locationFilter}
-            onChange={(e) => setLocationFilter(e.target.value)}
-            className="rounded border px-2 py-1.5 text-sm"
-          >
-            <option value="">All locations</option>
-            {allLocations.map((l) => (
-              <option key={l.id} value={l.id}>
-                {l.name}
-              </option>
-            ))}
-          </select>
-        </div>
-      )}
-      <ul className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {activePrizes.map((p) => (
-          <li key={p.id}>
-            <button
-              onClick={() => setViewing(p)}
-              className="flex w-full flex-col overflow-hidden rounded border bg-white text-left hover:shadow-sm"
-            >
-              {/* Fixed aspect ratio (not a fixed height) so every card lines
-                  up the same regardless of whether an image, a crop, or
-                  neither is set - a missing image's placeholder box is the
-                  exact same size as a photo would be. */}
-              <PrizeImage src={p.image} alt={p.name} crop={p.imageCrop} className="aspect-[16/9] w-full" />
-              <div className="flex flex-1 flex-col p-3">
-                <div className="flex items-start justify-between gap-2">
-                  <span className="min-w-0 flex-1 truncate font-medium leading-tight" title={p.name}>{p.name}</span>
-                  <TokenBadge icon={tokenIcon} amount={p.tokenCost} />
-                </div>
-                <div className="mt-1 flex items-center gap-2 text-xs">
-                  <span className={`flex items-center gap-1 ${TYPE_TAG[p.type].className}`}>
-                    <LucideIcon name={TYPE_TAG[p.type].icon} slot={TYPE_TAG[p.type].slot} size={12} /> {TYPE_TAG[p.type].label}
-                  </span>
-                  {p.location && <span className="text-slate-400">📍 {p.location.name}</span>}
-                </div>
-                {p.description ? (
-                  <p className="mt-1 truncate text-sm text-slate-500">{p.description}</p>
-                ) : (
-                  <p className="mt-1 truncate text-sm italic text-slate-300">No description</p>
-                )}
-                {p.createdByName && <p className="mt-1 text-xs text-slate-400">Added by {p.createdByName}</p>}
-              </div>
-            </button>
-          </li>
-        ))}
-        {activePrizes.length === 0 && <li className="text-sm text-slate-400">No prizes yet.</li>}
-      </ul>
+          <StoreTabs tabs={tabs} active={tab} onChange={(id) => setTab(id as TabId)} />
 
-      {activePasses.length > 0 && (
-        <section className="mt-8">
-          <h3 className="text-md flex items-center gap-1.5 font-semibold">
-            <LucideIcon name={TYPE_TAG.PASS.icon} slot={TYPE_TAG.PASS.slot} size={16} className={TYPE_TAG.PASS.className} /> Quick Passes
-          </h3>
-          <ul className="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {activePasses.map((p) => (
-              <li key={p.id}>
-                <PassCard
-                  prize={p}
-                  tokenIcon={tokenIcon}
-                  isAdult={isAdult}
-                  balance={balance}
-                  canRedeem={canRedeem}
-                  presenceBlocked={presenceBlocked}
-                  onBuy={(qty) => redeemPass(p, qty)}
-                  onManage={() => setViewing(p)}
+          {tab === 'prizes' && (
+            <>
+              {isAdult ? (
+                <WaitingRequests
+                  requests={requests}
+                  highlightId={dlSuggestionId}
+                  highlightRef={highlightSuggestionRef}
+                  onReview={(p) => openForm(p)}
+                  onDecline={declineRequest}
                 />
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+              ) : (
+                <MyWaitingRequests requests={requests} />
+              )}
+              {purchasesWaiting(pendingOther)}
 
-      {isAdult && poolPrizes.length > 0 && (
-        <section className="mt-8">
-          <h3 className="text-md flex items-center gap-1.5 font-semibold">
-            <LucideIcon name="gamepad-2" slot="store.awardOnly" size={16} /> Prize Pool
-          </h3>
-          <p className="text-xs text-slate-400">
-            Hidden from the Store - kids never see or know about these, only reachable by a reward game's pool roll. Kept separate so a
-            real surprise doesn't sit mixed in with what's actually for sale.
-          </p>
-          <ul className="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {poolPrizes.map((p) => (
-              <li key={p.id}>
-                <button
-                  onClick={() => setViewing(p)}
-                  className="flex w-full flex-col overflow-hidden rounded border bg-white text-left hover:shadow-sm"
-                >
-                  <PrizeImage src={p.image} alt={p.name} crop={p.imageCrop} className="aspect-[16/9] w-full" />
-                  <div className="flex flex-1 flex-col p-3">
-                    <div className="flex items-start justify-between gap-2">
-                      <span className="min-w-0 flex-1 truncate font-medium leading-tight" title={p.name}>
-                        {p.name}
-                      </span>
-                      <TokenBadge icon={tokenIcon} amount={p.tokenCost} />
-                    </div>
-                    <div className="mt-1 flex items-center gap-2 text-xs">
-                      <span className={`flex items-center gap-1 ${TYPE_TAG[p.type].className}`}>
-                        <LucideIcon name={TYPE_TAG[p.type].icon} slot={TYPE_TAG[p.type].slot} size={12} /> {TYPE_TAG[p.type].label}
-                      </span>
-                      {p.location && <span className="text-slate-400">📍 {p.location.name}</span>}
-                    </div>
-                    {p.description ? (
-                      <p className="mt-1 truncate text-sm text-slate-500">{p.description}</p>
-                    ) : (
-                      <p className="mt-1 truncate text-sm italic text-slate-300">No description</p>
-                    )}
-                    {p.createdByName && <p className="mt-1 text-xs text-slate-400">Added by {p.createdByName}</p>}
-                  </div>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+              <div className="mt-6">
+                <SectionTitle icon={TYPE_TAG.ITEM.icon} title="Prizes" count={activePrizes.length} hint={isAdult ? 'Everything kids can spend tokens on.' : undefined} />
+                {locationFilterEl}
+                {activePrizes.length > 0 ? prizeCards(activePrizes) : emptyGrid(isAdult ? 'No prizes yet. Add one to get started.' : 'No prizes yet.')}
+              </div>
 
-      {isAdult && eventsDone.length > 0 && (
-        <section className="mt-8">
-          <h3 className="text-md font-semibold">Events done</h3>
-          <p className="text-xs text-slate-400">Marked as happened. Put one back if it was a mistake.</p>
-          <ul className="mt-2 space-y-1 text-sm">
-            {eventsDone.map((r) => (
-              <li key={r.id} className="flex items-center justify-between gap-2 rounded border bg-white p-2">
-                <span className="min-w-0 flex-1 break-words">
-                  <strong className="font-medium">{memberName(r.userId)} · </strong>
-                  {r.prize.name}
-                  {r.usedAt && <span className="ml-1 text-xs text-slate-400">{formatDate(r.usedAt)}</span>}
-                </span>
-                <button
-                  onClick={() => markUsed(r.id, false)}
-                  className="shrink-0 rounded border px-3 py-1 text-xs hover:bg-slate-50"
-                >
-                  Mark as not done
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+              {eventsToFulfill.length > 0 && (
+                <section className="mt-8">
+                  <SectionTitle icon="ticket" title="Events to fulfill" count={eventsToFulfill.length} hint="Approved, but the actual event hasn't happened yet." />
+                  <ul className="mt-2 space-y-2">
+                    {eventsToFulfill.map((r) => (
+                      <Row
+                        key={r.id}
+                        actions={
+                          isAdult ? (
+                            <button onClick={() => markUsed(r.id, true)} className="rounded-lg bg-slate-800 px-3 py-2 text-sm font-medium text-white hover:bg-slate-700 sm:py-1.5">
+                              Mark as done
+                            </button>
+                          ) : undefined
+                        }
+                      >
+                        <p className="break-words">
+                          {isAdult && <strong className="font-semibold">{memberName(r.userId)} · </strong>}
+                          {prizeById(r.prizeId) ? (
+                            <button onClick={() => setViewing(prizeById(r.prizeId)!)} className="font-medium text-blue-600 hover:underline">
+                              {r.prize.name}
+                            </button>
+                          ) : (
+                            r.prize.name
+                          )}
+                        </p>
+                      </Row>
+                    ))}
+                  </ul>
+                </section>
+              )}
 
-      {eventsToFulfill.length > 0 && (
-        <section className="mt-8">
-          <h3 className="text-md font-semibold">Events to fulfill</h3>
-          <p className="text-xs text-slate-400">Approved but the actual event hasn't happened yet.</p>
-          <ul className="mt-2 space-y-1 text-sm">
-            {eventsToFulfill.map((r) => (
-              <li key={r.id} className="flex items-center justify-between gap-2 rounded border bg-white p-2">
-                <span className="min-w-0 flex-1 break-words">
-                  {isAdult && <strong className="font-medium">{memberName(r.userId)} · </strong>}
-                  {prizeById(r.prizeId) ? (
-                    <button onClick={() => setViewing(prizeById(r.prizeId)!)} className="font-medium text-blue-600 hover:underline">
-                      {r.prize.name}
-                    </button>
-                  ) : (
-                    r.prize.name
-                  )}
-                </span>
-                {isAdult && (
-                  <button
-                    onClick={() => markUsed(r.id, true)}
-                    className="shrink-0 rounded bg-slate-800 px-3 py-1 text-xs text-white hover:bg-slate-700"
-                  >
-                    Mark as done
-                  </button>
+              {isAdult && eventsDone.length > 0 && (
+                <section className="mt-8">
+                  <SectionTitle icon="check" title="Events done" count={eventsDone.length} hint="Marked as happened. Put one back if it was a mistake." />
+                  <ul className="mt-2 space-y-2">
+                    {eventsDone.map((r) => (
+                      <Row
+                        key={r.id}
+                        actions={
+                          <button onClick={() => markUsed(r.id, false)} className="rounded-lg border px-3 py-2 text-sm font-medium hover:bg-slate-50 sm:py-1.5">
+                            Mark as not done
+                          </button>
+                        }
+                      >
+                        <p className="break-words">
+                          <strong className="font-semibold">{memberName(r.userId)} · </strong>
+                          {r.prize.name}
+                          {r.usedAt && <span className="ml-1 text-xs text-slate-400">{formatDate(r.usedAt)}</span>}
+                        </p>
+                      </Row>
+                    ))}
+                  </ul>
+                </section>
+              )}
+
+              {!isAdult && history.length > 0 && (
+                <section className="mt-8">
+                  <SectionTitle icon="shopping-bag" title="My purchases" />
+                  <ul className="mt-2 space-y-2">
+                    {history.map((r) => (
+                      <Row key={r.id}>
+                        <div className="flex items-start justify-between gap-3">
+                          <span className="min-w-0 break-words">
+                            {r.prize.name}
+                            {r.source === 'GAME' && (
+                              <span className="ml-1.5 inline-flex items-center gap-1 text-xs text-slate-400">
+                                <LucideIcon name="gamepad-2" slot="store.awardOnly" size={12} /> won it
+                              </span>
+                            )}
+                          </span>
+                          <span className="shrink-0 text-right text-xs text-slate-400">
+                            {formatDate(r.requestedAt)}
+                            <br />
+                            {r.status.toLowerCase()}
+                          </span>
+                        </div>
+                      </Row>
+                    ))}
+                  </ul>
+                </section>
+              )}
+
+              <RequestHistory
+                isAdult={isAdult}
+                tokenIcon={tokenIcon}
+                reloadKey={reloadKey}
+                onChanged={afterChange}
+                onOpenPrize={(id) => {
+                  const p = prizeById(id);
+                  if (p) setViewing(p);
+                }}
+              />
+
+              {isAdult && (
+                <ArchiveSection
+                  kind="ITEM"
+                  blurb="Sold one-off prizes and anything you put away. Revive one to put it back in the store."
+                  reloadKey={reloadKey}
+                  tokenIcon={tokenIcon}
+                  grid={PRIZE_GRID}
+                  onOpen={setViewing}
+                  onRevive={toggleArchive}
+                  onDelete={del}
+                />
+              )}
+            </>
+          )}
+
+          {tab === 'passes' && (
+            <>
+              {purchasesWaiting(pendingPasses)}
+              <div className="mt-6">
+                <SectionTitle
+                  icon={TYPE_TAG.PASS.icon}
+                  title="Quick passes"
+                  count={activePasses.length}
+                  hint="Time and permissions, bought by the unit: screen time, a late bedtime, a skipped chore."
+                />
+                {locationFilterEl}
+                {activePasses.length > 0 ? (
+                  <ul className={`mt-3 ${PASS_GRID}`}>
+                    {activePasses.map((p) => (
+                      <li key={p.id}>
+                        <PassCard
+                          prize={p}
+                          tokenIcon={tokenIcon}
+                          isAdult={isAdult}
+                          balance={balance}
+                          canRedeem={canRedeem}
+                          presenceBlocked={presenceBlocked}
+                          onBuy={(qty) => redeemPass(p, qty)}
+                          onManage={() => setViewing(p)}
+                        />
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  emptyGrid(isAdult ? 'No quick passes yet. Add one for things like screen time or a late bedtime.' : 'No quick passes yet.')
                 )}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+              </div>
+              {isAdult && (
+                <ArchiveSection
+                  kind="PASS"
+                  blurb="Passes you've put away. Revive one to put it back on the shelf."
+                  reloadKey={reloadKey}
+                  tokenIcon={tokenIcon}
+                  grid={PASS_GRID}
+                  onOpen={setViewing}
+                  onRevive={toggleArchive}
+                  onDelete={del}
+                />
+              )}
+            </>
+          )}
 
-      {isAdult && archivedPrizes.length > 0 && (
-        <section className="mt-8">
-          <h3 className="text-md font-semibold">Archived</h3>
-          <p className="text-xs text-slate-400">Sold, one-off prizes - revive one to put it back in the store.</p>
-          <ul className="mt-2 space-y-1 text-sm">
-            {archivedPrizes.map((p) => (
-              <li key={p.id} className="flex items-center justify-between gap-2 rounded border bg-white p-2">
-                <span className="min-w-0 flex-1 break-words text-slate-500">{p.name}</span>
-                <button onClick={() => toggleArchive(p)} className="shrink-0 rounded border px-3 py-1 text-xs hover:bg-slate-50">
-                  Revive
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+          {tab === 'pool' && isAdult && (
+            <>
+              <PoolInfo defaultOpen={poolPrizes.length === 0} />
+              <div className="mt-6">
+                <SectionTitle icon="gamepad-2" title="Pool prizes" count={poolPrizes.length} hint="Hidden from the Store. Only reachable through a reward game." />
+                {locationFilterEl}
+                {poolPrizes.length > 0 ? prizeCards(poolPrizes) : emptyGrid('Nothing in the pool yet. Add a pool prize, then put it in an award or mini-game pool.')}
+              </div>
+              <ArchiveSection
+                kind="POOL"
+                blurb="Pool prizes you've put away. They stay out of every pool until revived."
+                reloadKey={reloadKey}
+                tokenIcon={tokenIcon}
+                grid={PRIZE_GRID}
+                onOpen={setViewing}
+                onRevive={toggleArchive}
+                onDelete={del}
+              />
+            </>
+          )}
 
-      {suggestions.length > 0 && (
-        <section className="mt-8">
-          <h3 className="text-md font-semibold">{isAdult ? 'Wishlist suggestions' : 'My requests'}</h3>
-          {!isAdult && <p className="text-xs text-slate-400">Waiting for an adult to review these.</p>}
-          <ul className="mt-2 space-y-1 text-sm">
-            {suggestions.map((p) => (
-              <li
-                key={p.id}
-                ref={p.id === dlSuggestionId ? highlightSuggestionRef : undefined}
-                className="flex items-center justify-between gap-2 rounded border bg-white p-2"
-                style={p.id === dlSuggestionId ? { boxShadow: '0 0 0 2px var(--accent)' } : undefined}
-              >
-                <span className="min-w-0 flex-1 break-words">
-                  {p.name}
-                  {isAdult && p.suggestedByName && (
-                    <span className="ml-2 text-xs text-slate-400">from {p.suggestedByName}</span>
-                  )}
-                  {!isAdult && <span className="ml-2 text-xs text-amber-600">Waiting for approval</span>}
-                </span>
-                {isAdult && (
-                  <span className="flex shrink-0 gap-2">
-                    <button
-                      onClick={() => {
-                        setEditing(p);
-                        setFormOpen(true);
-                      }}
-                      className="rounded bg-slate-800 px-3 py-1 text-xs text-white hover:bg-slate-700"
-                    >
-                      Review
-                    </button>
-                    <button onClick={() => rejectSuggestion(p)} className="rounded border px-3 py-1 text-xs text-red-500 hover:bg-red-50">
-                      Decline
-                    </button>
-                  </span>
-                )}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+          {viewing && (
+            <PrizeDetailModal
+              prize={viewing}
+              tokenName={tokenName}
+              tokenIcon={tokenIcon}
+              isAdult={isAdult}
+              balance={balance}
+              history={prizeHistoryPage.items}
+              members={members}
+              memberName={memberName}
+              onClose={() => setViewing(null)}
+              canRedeem={canRedeem}
+              presenceBlocked={presenceBlocked}
+              onRedeem={() => redeem(viewing)}
+              onEdit={() => {
+                openForm(viewing);
+                setViewing(null);
+              }}
+              onDelete={() => del(viewing)}
+              onToggleArchive={() => toggleArchive(viewing)}
+              onMarkUsed={markUsed}
+              onChargeCoViewer={chargeCoViewer}
+            />
+          )}
 
-      {isAdult && pending.length > 0 && (
-        <section className="mt-8">
-          <h3 className="text-md font-semibold">Pending redemptions</h3>
-          <ul className="mt-2 space-y-1 text-sm">
-            {pending.map((r) => (
-              <li
-                key={r.id}
-                ref={r.id === dlRedemptionId ? highlightRedemptionRef : undefined}
-                className="flex items-center justify-between gap-2 rounded border bg-white p-2"
-                style={r.id === dlRedemptionId ? { boxShadow: '0 0 0 2px var(--accent)' } : undefined}
-              >
-                <span className="flex min-w-0 flex-1 items-center gap-2">
-                  <span className="min-w-0 break-words">
-                    <strong className="font-medium">{memberName(r.userId)}</strong> wants{' '}
-                    {prizeById(r.prizeId) ? (
-                      <button onClick={() => setViewing(prizeById(r.prizeId)!)} className="font-medium text-blue-600 hover:underline">
-                        {r.prize.name}
-                      </button>
-                    ) : (
-                      r.prize.name
-                    )}
-                    {r.prize.type === 'PASS' && r.quantity > 1 && ` (${formatPassQuantity(prizeById(r.prizeId) ?? r.prize, r.quantity)})`}
-                  </span>
-                  <TokenBadge icon={tokenIcon} amount={r.tokensSpent} />
-                </span>
-                <span className="flex gap-2">
-                  <button
-                    onClick={async (e) => {
-                      await api.fulfillRedemption(r.id);
-                      celebrate(e.currentTarget, 'redemptionFulfilled');
-                      await refresh();
-                    }}
-                    className="rounded bg-green-600 px-3 py-1 text-xs text-white hover:bg-green-500"
-                  >
-                    {/* "Fulfilled" reads wrong for a PASS - it's not a
-                        physical handoff, it's a permission being granted. */}
-                    {r.prize.type === 'PASS' ? 'Grant' : 'Fulfilled'}
-                  </button>
-                  <button
-                    onClick={async () => {
-                      await api.rejectRedemption(r.id);
-                      await refresh();
-                    }}
-                    className="rounded border px-3 py-1 text-xs hover:bg-slate-50"
-                  >
-                    Reject &amp; refund
-                  </button>
-                </span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+          {formOpen && (
+            <PrizeForm
+              prize={editing}
+              defaults={formDefaults}
+              members={assignableMembers}
+              tokenValueUsd={tokenValueUsd}
+              onClose={() => setFormOpen(false)}
+              onSaved={async () => {
+                setFormOpen(false);
+                await afterChange();
+              }}
+            />
+          )}
 
-      {!isAdult && history.length > 0 && (
-        <section className="mt-8">
-          <h3 className="text-md font-semibold">My purchases</h3>
-          <ul className="mt-2 space-y-1 text-sm text-slate-600">
-            {history.map((r) => (
-              <li key={r.id} className="flex justify-between border-b py-1">
-                <span>
-                  {r.prize.name}
-                  {r.source === 'GAME' && (
-                    <span className="ml-1.5 inline-flex items-center gap-1 text-xs text-slate-400">
-                      <LucideIcon name="gamepad-2" slot="store.awardOnly" size={12} /> won it
-                    </span>
-                  )}
-                </span>
-                <span className="text-slate-400">
-                  {formatDate(r.requestedAt)} · {r.status.toLowerCase()}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {viewing && (
-        <PrizeDetailModal
-          prize={viewing}
-          tokenName={tokenName}
-          tokenIcon={tokenIcon}
-          isAdult={isAdult}
-          balance={balance}
-          history={prizeHistoryPage.items}
-          members={members}
-          memberName={memberName}
-          onClose={() => setViewing(null)}
-          canRedeem={canRedeem}
-          presenceBlocked={presenceBlocked}
-          onRedeem={() => redeem(viewing)}
-          onEdit={() => {
-            setEditing(viewing);
-            setViewing(null);
-            setFormOpen(true);
-          }}
-          onDelete={() => del(viewing)}
-          onToggleArchive={() => toggleArchive(viewing)}
-          onMarkUsed={markUsed}
-          onChargeCoViewer={chargeCoViewer}
-        />
-      )}
-
-      {formOpen && (
-        <PrizeForm
-          prize={editing}
-          members={assignableMembers}
-          tokenValueUsd={tokenValueUsd}
-          onClose={() => setFormOpen(false)}
-          onSaved={async () => {
-            setFormOpen(false);
-            await refresh();
-          }}
-        />
-      )}
-
-      {suggesting && (
-        <SuggestPrizeModal
-          onClose={() => setSuggesting(false)}
-          onSaved={async () => {
-            setSuggesting(false);
-            await refresh();
-          }}
-        />
-      )}
+          {suggesting && (
+            <SuggestPrizeModal
+              onClose={() => setSuggesting(false)}
+              onSaved={async () => {
+                setSuggesting(false);
+                await afterChange();
+              }}
+            />
+          )}
         </>
       )}
     </div>
@@ -799,8 +845,15 @@ export function SuggestPrizeModal({
   );
 }
 
+// What a brand-new prize starts as (the store tab you add it from decides).
+export interface PrizeFormDefaults {
+  type?: 'ITEM' | 'EVENT' | 'PASS';
+  visibility?: 'STORE' | 'AWARD_ONLY';
+}
+
 export function PrizeForm({
   prize,
+  defaults,
   members,
   tokenValueUsd,
   onClose,
@@ -808,6 +861,7 @@ export function PrizeForm({
   kioskToken,
 }: {
   prize: StorePrize | null;
+  defaults?: PrizeFormDefaults;
   members: Member[];
   tokenValueUsd: number;
   onClose: () => void;
@@ -828,10 +882,10 @@ export function PrizeForm({
   // Once true, real-price changes stop overwriting tokenCost - the adult took
   // the wheel. Starts true when editing an existing prize (don't clobber it).
   const [tokenCostTouched, setTokenCostTouched] = useState(!!prize);
-  const [type, setType] = useState<'ITEM' | 'EVENT' | 'PASS'>(prize?.type ?? 'ITEM');
+  const [type, setType] = useState<'ITEM' | 'EVENT' | 'PASS'>(prize?.type ?? defaults?.type ?? 'ITEM');
   const [repeatable, setRepeatable] = useState(prize?.repeatable ?? true);
   const [scope, setScope] = useState<'GLOBAL' | 'SPECIFIC'>(prize?.scope ?? 'GLOBAL');
-  const [visibility, setVisibility] = useState<'STORE' | 'AWARD_ONLY'>(prize?.visibility ?? 'STORE');
+  const [visibility, setVisibility] = useState<'STORE' | 'AWARD_ONLY'>(prize?.visibility ?? defaults?.visibility ?? 'STORE');
   const [assignedUserIds, setAssignedUserIds] = useState<Set<string>>(new Set(prize?.assignedUserIds ?? []));
   const [locationId, setLocationId] = useState(prize?.location?.id ?? '');
   const [locations, setLocations] = useState<FamilyLocation[]>([]);

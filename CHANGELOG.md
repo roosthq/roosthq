@@ -35,6 +35,17 @@ All notable changes to Roost HQ. Releases are git tags (`v0.1.0`); the default
 - On a profile, "Adjust tokens" and "Adjust streak freezes" are one "Give or take away" panel: pick
   tokens or streak freezes (with icons and current balances), pick give or take away, set the amount,
   add a reason, and see the before and after before pressing the button.
+- The Store is redone with its own sub-nav: **Prizes**, **Quick passes** and **Prize pool** (the pool
+  is for adults). Every prize is the same card whether or not it has a description, a location or a
+  long name, and it works as a two-column grid on a phone. Each section has its own archive, shown
+  a page at a time, with Revive and Delete. The Give or take away panel is hidden on profiles that have
+  tokens turned off.
+- Wishlist requests are front and center for adults: an amber panel and a count on the Prizes tab say
+  how many are waiting. Declining a request no longer deletes it. Declined and approved requests stay in
+  a **Wishlist history** (who asked, who answered, when), and a declined one can be revived into the
+  waiting list or deleted for good. Kids see their own request history too.
+- The Prize pool tab has a "How the prize pool works" guide: what it is, how a pool prize gets won,
+  how weights set the odds, and ideas for what to put in one.
 
 ### Added
 - Evening "mark your chores" reminder (off by default; turn it on in Settings, Features, Chores, and

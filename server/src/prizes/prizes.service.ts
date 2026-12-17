@@ -4,6 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma.service';
 import { assertKidPermission } from '../common/kid-permissions';
 import { assertFeatureEnabled, isFeatureEnabled } from '../common/features';
@@ -70,6 +71,23 @@ export interface PrizeSuggestionInput {
   image?: string;
   url?: string;
 }
+
+const PRIZE_INCLUDE = {
+  assignments: true,
+  location: true,
+  creator: { select: { id: true, displayName: true } },
+  suggestedBy: { select: { id: true, displayName: true } },
+} satisfies Prisma.PrizeInclude;
+
+type PrizeWithRelations = Prisma.PrizeGetPayload<{ include: typeof PRIZE_INCLUDE }>;
+
+// SQL's three-valued logic makes a bare `not: 'DENIED'` drop every row whose
+// column is NULL (every prize an adult added directly), so spell the
+// null case out.
+const NOT_DENIED = { OR: [{ suggestionStatus: null }, { suggestionStatus: { not: 'DENIED' } }] } satisfies Prisma.PrizeWhereInput;
+
+export type PrizeArchiveKind = 'ITEM' | 'PASS' | 'POOL';
+export type PrizeRequestFilter = 'RESOLVED' | 'APPROVED' | 'DENIED';
 
 @Injectable()
 export class PrizesService {
@@ -200,13 +218,10 @@ export class PrizesService {
     const isTopManager = actor?.role === 'OWNER' || actor?.role === 'FAMILY_MANAGER';
     const myLocationIds = new Set((actor?.locations ?? []).map((l) => l.locationId));
     const prizes = await this.prisma.prize.findMany({
-      where: { familyId },
-      include: {
-        assignments: true,
-        location: true,
-        creator: { select: { id: true, displayName: true } },
-        suggestedBy: { select: { id: true, displayName: true } },
-      },
+      // A DENIED wishlist request is kept for the request history but is not a
+      // prize anyone can see or buy - it has its own endpoint (requests()).
+      where: { familyId, ...NOT_DENIED },
+      include: PRIZE_INCLUDE,
     });
     const visible = prizes.filter((p) => {
       if (isTopManager) return true;
@@ -228,7 +243,13 @@ export class PrizesService {
     // Same "today's weekday, once, not per-prize" computation redeem() does -
     // cheap enough to just call for every request, no caching needed.
     const todayDow = dowOfKey(todayKeyInZone(DEFAULT_TIMEZONE));
-    return visible.map((p) => ({
+    return visible.map((p) => this.toDto(p, adult, remainingByPrizeId.get(p.id), todayDow));
+  }
+
+  // One prize in the shape every list endpoint returns it in. `remaining` is
+  // only meaningful for a kid looking at a limited PASS (see list()).
+  private toDto(p: PrizeWithRelations, adult: boolean, remaining: number | null | undefined, todayDow: number) {
+    return {
       id: p.id,
       name: p.name,
       description: p.description,
@@ -248,6 +269,8 @@ export class PrizesService {
       suggested: p.suggested,
       suggestedById: p.suggestedById,
       suggestedByName: p.suggestedBy?.displayName ?? null,
+      suggestionStatus: p.suggestionStatus,
+      requestedAt: p.suggestionStatus ? p.createdAt : null,
       requiresApproval: p.requiresApproval,
       passUnitKind: p.passUnitKind,
       passUnitMinutes: p.passUnitMinutes,
@@ -257,9 +280,9 @@ export class PrizesService {
       passWeeklyLimit: p.passWeeklyLimit,
       passMonthlyLimit: p.passMonthlyLimit,
       passBlockedDaysOfWeek: p.passBlockedDaysOfWeek as number[] | null,
-      remainingNow: remainingByPrizeId.get(p.id),
+      remainingNow: remaining,
       blockedToday: p.type === 'PASS' && Array.isArray(p.passBlockedDaysOfWeek) && (p.passBlockedDaysOfWeek as number[]).includes(todayDow),
-    }));
+    };
   }
 
   // PASS is inherently repeatable (a one-off "pass" makes no sense with a
@@ -342,6 +365,7 @@ export class PrizesService {
         scope: 'SPECIFIC',
         suggested: true,
         suggestedById: userId,
+        suggestionStatus: 'PENDING',
         assignments: { create: [{ userId }] },
       },
     });
@@ -379,8 +403,14 @@ export class PrizesService {
         ...(dto.scope !== undefined && { scope: dto.scope }),
         ...(dto.visibility !== undefined && { visibility: dto.visibility }),
         ...(dto.locationId !== undefined && { locationId: dto.locationId }),
-        ...(dto.archived !== undefined && { archived: dto.archived }),
+        ...(dto.archived !== undefined && { archived: dto.archived, archivedAt: dto.archived ? new Date() : null }),
         ...(dto.suggested !== undefined && { suggested: dto.suggested }),
+        // Reviewing a pending wishlist request into the store approves it.
+        ...(existing.suggested && dto.suggested === false && {
+          suggestionStatus: 'APPROVED',
+          suggestionResolvedAt: new Date(),
+          suggestionResolvedById: actorId,
+        }),
         ...(dto.requiresApproval !== undefined && { requiresApproval: dto.requiresApproval }),
         ...(touchesPassFields ? this.normalizePassFields(resultingType, dto) : {}),
       },
@@ -409,6 +439,115 @@ export class PrizesService {
     await this.notifications.removeByRef([id, ...redemptions.map((r) => r.id)]);
     this.displayEvents.publish(familyId, { type: 'prizes' });
     return { ok: true };
+  }
+
+  // Declining keeps the row (hidden everywhere a prize shows up) so there is a
+  // history of what was asked for and what was decided, and so a mistake can
+  // be revived. Deleting it for good is remove().
+  async declineSuggestion(familyId: string, actorId: string, id: string) {
+    await this.assertAdult(actorId);
+    const p = await this.owned(familyId, id);
+    if (p.suggestionStatus !== 'PENDING') throw new BadRequestException('Only a pending request can be declined');
+    await this.prisma.prize.update({
+      where: { id },
+      data: { suggestionStatus: 'DENIED', suggested: false, archived: true, archivedAt: new Date(), suggestionResolvedAt: new Date(), suggestionResolvedById: actorId },
+    });
+    // The "X wants Y" notification is moot once someone has answered it.
+    await this.notifications.removeByRef([id]);
+    this.displayEvents.publish(familyId, { type: 'prizes' });
+    return { ok: true };
+  }
+
+  // Put a declined request back in the queue as if it had just been asked.
+  async reviveSuggestion(familyId: string, actorId: string, id: string) {
+    await this.assertAdult(actorId);
+    const p = await this.owned(familyId, id);
+    if (p.suggestionStatus !== 'DENIED') throw new BadRequestException('Only a declined request can be revived');
+    await this.prisma.prize.update({
+      where: { id },
+      data: { suggestionStatus: 'PENDING', suggested: true, archived: false, archivedAt: null, suggestionResolvedAt: null, suggestionResolvedById: null },
+    });
+    this.displayEvents.publish(familyId, { type: 'prizes' });
+    return { ok: true };
+  }
+
+  // One store section's archive, newest-archived first, a page at a time.
+  // Adults only (an archived prize is not something a kid ever sees), and
+  // location-scoped the same way list() scopes a plain adult.
+  async archive(familyId: string, actingUserId: string, kind: PrizeArchiveKind, opts: { skip: number; take: number }) {
+    const actor = await this.assertAdult(actingUserId);
+    const isTopManager = actor.role === 'OWNER' || actor.role === 'FAMILY_MANAGER';
+    const where: Prisma.PrizeWhereInput = { AND: [{ familyId, archived: true }, NOT_DENIED] };
+    const and = where.AND as Prisma.PrizeWhereInput[];
+    if (kind === 'POOL') and.push({ visibility: 'AWARD_ONLY' });
+    else if (kind === 'PASS') and.push({ visibility: { not: 'AWARD_ONLY' }, type: 'PASS' });
+    else and.push({ visibility: { not: 'AWARD_ONLY' }, type: { not: 'PASS' } });
+    if (!isTopManager) {
+      const mine = await this.prisma.userLocation.findMany({ where: { userId: actingUserId }, select: { locationId: true } });
+      and.push({ OR: [{ locationId: null }, { locationId: { in: mine.map((l) => l.locationId) } }, { assignments: { some: { userId: actingUserId } } }] });
+    }
+    const [rows, total] = await Promise.all([
+      this.prisma.prize.findMany({
+        where,
+        include: PRIZE_INCLUDE,
+        orderBy: [{ archivedAt: 'desc' }, { createdAt: 'desc' }, { id: 'asc' }],
+        skip: opts.skip,
+        take: opts.take + 1,
+      }),
+      this.prisma.prize.count({ where }),
+    ]);
+    const page = paginate(rows, opts.take);
+    return { items: page.items.map((p) => this.toDto(p, true, undefined, 0)), hasMore: page.hasMore, total };
+  }
+
+  // Wishlist request history. Adults see everyone's; a kid sees only their
+  // own. `filter` narrows to approved / declined, or (default) everything that
+  // has been answered - what is still waiting is the live list() `suggested`
+  // set, kept out of here so it can't be missed in a long history.
+  async requests(familyId: string, actingUserId: string, opts: { filter?: PrizeRequestFilter; skip: number; take: number }) {
+    const actor = await this.prisma.user.findUnique({ where: { id: actingUserId } });
+    if (!actor) throw new ForbiddenException();
+    const adult = this.isAdult(actor.role);
+    const base: Prisma.PrizeWhereInput = { familyId, ...(adult ? {} : { suggestedById: actingUserId }) };
+    const statuses = opts.filter === 'APPROVED' ? ['APPROVED'] : opts.filter === 'DENIED' ? ['DENIED'] : ['APPROVED', 'DENIED'];
+    const [rows, grouped] = await Promise.all([
+      this.prisma.prize.findMany({
+        where: { ...base, suggestionStatus: { in: statuses } },
+        include: PRIZE_INCLUDE,
+        // Most recently answered first; a request with no answer time (approved
+        // before this was tracked) falls back to when it was asked.
+        orderBy: [{ suggestionResolvedAt: 'desc' }, { createdAt: 'desc' }, { id: 'asc' }],
+        skip: opts.skip,
+        take: opts.take + 1,
+      }),
+      this.prisma.prize.groupBy({ by: ['suggestionStatus'], where: { ...base, suggestionStatus: { not: null } }, _count: { _all: true } }),
+    ]);
+    const page = paginate(rows, opts.take);
+    const resolverIds = [...new Set(page.items.map((p) => p.suggestionResolvedById).filter((x): x is string => !!x))];
+    const resolvers = resolverIds.length ? await this.prisma.user.findMany({ where: { id: { in: resolverIds } }, select: { id: true, displayName: true } }) : [];
+    const resolverName = new Map(resolvers.map((u) => [u.id, u.displayName]));
+    const count = (s: string) => grouped.find((g) => g.suggestionStatus === s)?._count._all ?? 0;
+    return {
+      items: page.items.map((p) => ({
+        id: p.id,
+        name: p.name,
+        description: p.description,
+        image: p.image,
+        imageCrop: p.imageCrop as CropRect | null,
+        url: adult ? p.url : null,
+        status: p.suggestionStatus as 'APPROVED' | 'DENIED',
+        requestedAt: p.createdAt,
+        resolvedAt: p.suggestionResolvedAt,
+        resolvedByName: p.suggestionResolvedById ? (resolverName.get(p.suggestionResolvedById) ?? null) : null,
+        requestedById: p.suggestedById,
+        requestedByName: p.suggestedBy?.displayName ?? null,
+        tokenCost: p.tokenCost,
+        // Approved and still on the shelf (not since archived or bought out).
+        inStore: p.suggestionStatus === 'APPROVED' && !p.archived,
+      })),
+      hasMore: page.hasMore,
+      counts: { pending: count('PENDING'), approved: count('APPROVED'), denied: count('DENIED') },
+    };
   }
 
   // Renders a PASS's quantity as a human phrase - "a 30 minute pass" (TIME,
@@ -500,7 +639,7 @@ export class PrizesService {
       },
     });
     if (!prize.repeatable) {
-      await this.prisma.prize.update({ where: { id: prizeId }, data: { archived: true } });
+      await this.prisma.prize.update({ where: { id: prizeId }, data: { archived: true, archivedAt: new Date() } });
     }
     if (autoApprove) {
       // Adults still get told (visibility, not a to-do) - the kid doesn't

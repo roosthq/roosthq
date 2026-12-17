@@ -1,17 +1,8 @@
 import { useState, type ReactNode } from 'react';
 import LucideIcon from './LucideIcon';
+import { GREEN, RED, tint } from './tint';
 
 type Kind = 'tokens' | 'freeze';
-
-// Give = green, take = red. The app's light-to-dark utility bridge has no
-// green/red entries, so Tailwind's bg-green-50 etc. stay pastel in dark mode.
-// Mixing the hue into the theme's own surface/text tokens reads right in both.
-const GREEN = '#16a34a';
-const RED = '#dc2626';
-const tint = (hue: string) => ({
-  background: `color-mix(in srgb, ${hue} 16%, var(--surface))`,
-  color: `color-mix(in srgb, ${hue} 65%, var(--text))`,
-});
 
 // One place for an adult to give or take either currency, replacing the two
 // separate "Adjust tokens" / "Adjust streak freezes" boxes. The point is that

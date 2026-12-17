@@ -2,7 +2,7 @@ import { Body, Controller, Delete, Get, Param, Patch, Post, Query, UseGuards } f
 import { AuthGuard } from '../auth/auth.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { SessionPayload } from '../auth/jwt';
-import { PrizesService, PrizeInput, PrizeSuggestionInput } from './prizes.service';
+import { PrizesService, PrizeInput, PrizeSuggestionInput, PrizeArchiveKind, PrizeRequestFilter } from './prizes.service';
 import { parsePageParams } from '../common/pagination';
 
 @UseGuards(AuthGuard)
@@ -28,6 +28,22 @@ export class PrizesController {
     return this.prizes.redemptions(u.familyId, u.userId, { userId, prizeId, skip: p.skip, take: p.take });
   }
 
+  // One store section's archive, paginated (adults only - see PrizesService.archive).
+  @Get('archive')
+  archive(@CurrentUser() u: SessionPayload, @Query('kind') kind?: string, @Query('skip') skip?: string, @Query('take') take?: string) {
+    const p = parsePageParams(skip, take);
+    const k: PrizeArchiveKind = kind === 'PASS' ? 'PASS' : kind === 'POOL' ? 'POOL' : 'ITEM';
+    return this.prizes.archive(u.familyId, u.userId, k, p);
+  }
+
+  // Wishlist request history - answered requests, paginated.
+  @Get('requests')
+  requests(@CurrentUser() u: SessionPayload, @Query('status') status?: string, @Query('skip') skip?: string, @Query('take') take?: string) {
+    const p = parsePageParams(skip, take);
+    const filter: PrizeRequestFilter = status === 'APPROVED' ? 'APPROVED' : status === 'DENIED' ? 'DENIED' : 'RESOLVED';
+    return this.prizes.requests(u.familyId, u.userId, { filter, ...p });
+  }
+
   @Post()
   create(@CurrentUser() u: SessionPayload, @Body() body: PrizeInput) {
     return this.prizes.create(u.familyId, u.userId, body);
@@ -37,6 +53,16 @@ export class PrizesController {
   @Post('suggest')
   suggest(@CurrentUser() u: SessionPayload, @Body() body: PrizeSuggestionInput) {
     return this.prizes.suggest(u.familyId, u.userId, body);
+  }
+
+  @Post(':id/decline')
+  decline(@CurrentUser() u: SessionPayload, @Param('id') id: string) {
+    return this.prizes.declineSuggestion(u.familyId, u.userId, id);
+  }
+
+  @Post(':id/revive-request')
+  reviveRequest(@CurrentUser() u: SessionPayload, @Param('id') id: string) {
+    return this.prizes.reviveSuggestion(u.familyId, u.userId, id);
   }
 
   @Patch(':id')

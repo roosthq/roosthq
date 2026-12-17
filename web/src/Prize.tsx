@@ -71,40 +71,54 @@ export function PassCard({
   compact?: boolean;
 }) {
   const [qty, setQty] = useState(1);
-  const pad = compact ? 'p-1.5' : 'p-3';
+  const pad = compact ? 'p-1.5' : 'p-2.5 sm:p-3';
+  // Full-size cards reserve a two-line title and a two-line description so a
+  // row of passes lines up whether or not each has a long name or any
+  // description; the compact kiosk card stays a single truncated line.
+  const titleCls = compact ? 'truncate text-xs font-medium leading-tight' : 'line-clamp-2 min-h-[2.5em] break-words font-semibold leading-tight';
+  const descEl = compact ? null : prize.description ? (
+    <p className="line-clamp-2 min-h-[2.5em] break-words text-xs leading-tight text-slate-500 sm:text-sm sm:leading-tight">{prize.description}</p>
+  ) : (
+    <p className="min-h-[2.5em] text-xs italic leading-tight text-slate-300 sm:text-sm sm:leading-tight">No description</p>
+  );
   const stepBtn = compact ? 'h-6 w-6 text-sm' : 'h-8 w-8 text-lg';
 
   if (isAdult) {
+    const limits = [
+      prize.passDailyLimit && `${prize.passDailyLimit}/day`,
+      prize.passWeeklyLimit && `${prize.passWeeklyLimit}/wk`,
+      prize.passMonthlyLimit && `${prize.passMonthlyLimit}/mo`,
+    ].filter(Boolean);
+    const facts = [
+      formatPassQuantity(prize, 1),
+      !prize.requiresApproval && 'auto-grants',
+      limits.length > 0 && `max ${limits.join(', ')}`,
+      !!prize.passBlockedDaysOfWeek?.length &&
+        `no ${prize.passBlockedDaysOfWeek
+          .slice()
+          .sort()
+          .map((d) => DOW_SHORT[d])
+          .join(', ')}`,
+    ].filter(Boolean);
     return (
-      <button onClick={onManage} className="flex w-full flex-col overflow-hidden rounded-xl border bg-white text-left hover:shadow-sm">
+      <button onClick={onManage} className="flex h-full w-full flex-col overflow-hidden rounded-xl border bg-white text-left hover:shadow-sm">
         {/* Same aspect-[16/9] box the main grid cards use (see StorePage) -
             the crop rect is chosen against THAT box, so matching it here is
             what makes the crop display correctly instead of squished. This
             is also just... big enough to actually see the picture. */}
         <PrizeImage src={prize.image} alt={prize.name} crop={prize.imageCrop} className="aspect-[16/9] w-full" />
-        <div className={pad}>
-          <p className={`truncate font-medium leading-tight ${compact ? 'text-xs' : ''}`} title={prize.name}>
+        <div className={`flex w-full flex-1 flex-col gap-1 ${pad}`}>
+          <p className={titleCls} title={prize.name}>
             {prize.name}
           </p>
+          {descEl}
           {!compact && (
-            <p className="mt-0.5 text-xs text-slate-400">
-              {formatPassQuantity(prize, 1)} · <TokenBadge icon={tokenIcon} amount={prize.tokenCost} /> per unit
-              {!prize.requiresApproval && ' · auto-grants'}
-              {(prize.passDailyLimit || prize.passWeeklyLimit || prize.passMonthlyLimit) &&
-                ` · max ${[
-                  prize.passDailyLimit && `${prize.passDailyLimit}/day`,
-                  prize.passWeeklyLimit && `${prize.passWeeklyLimit}/wk`,
-                  prize.passMonthlyLimit && `${prize.passMonthlyLimit}/mo`,
-                ]
-                  .filter(Boolean)
-                  .join(', ')}`}
-              {!!prize.passBlockedDaysOfWeek?.length &&
-                ` · no ${prize.passBlockedDaysOfWeek
-                  .slice()
-                  .sort()
-                  .map((d) => DOW_SHORT[d])
-                  .join(', ')}`}
-            </p>
+            <>
+              <p className="line-clamp-2 min-h-[2.5em] text-xs leading-tight text-slate-400">{facts.join(' · ')}</p>
+              <div className="mt-auto pt-1">
+                <TokenBadge icon={tokenIcon} amount={prize.tokenCost} /> <span className="text-xs text-slate-400">per unit</span>
+              </div>
+            </>
           )}
         </div>
       </button>
@@ -126,18 +140,19 @@ export function PassCard({
   const disabled = maxQty === 0 || !canRedeem || presenceBlocked || blockedToday;
 
   return (
-    <div className="flex flex-col overflow-hidden rounded-xl border bg-white">
+    <div className="flex h-full flex-col overflow-hidden rounded-xl border bg-white">
       {/* Same aspect-[16/9] box the main grid cards use (see StorePage) -
           the crop rect is chosen against THAT box, so matching it here is
           what makes the crop display correctly instead of squished. This
           is also just... big enough to actually see the picture. */}
       <PrizeImage src={prize.image} alt={prize.name} crop={prize.imageCrop} className="aspect-[16/9] w-full" />
 
-      <div className={`flex flex-col ${compact ? 'gap-1' : 'gap-2'} ${pad}`}>
-        <div>
-          <p className={`truncate font-medium leading-tight ${compact ? 'text-xs' : ''}`} title={prize.name}>
+      <div className={`flex flex-1 flex-col ${compact ? 'gap-1' : 'gap-2'} ${pad}`}>
+        <div className="flex flex-col gap-1">
+          <p className={titleCls} title={prize.name}>
             {prize.name}
           </p>
+          {descEl}
           {!compact && (
             <p className="text-xs text-slate-400">
               <TokenBadge icon={tokenIcon} amount={prize.tokenCost} /> per unit
@@ -145,7 +160,7 @@ export function PassCard({
           )}
         </div>
 
-        <div className="flex items-center justify-between gap-2">
+        <div className="mt-auto flex items-center justify-between gap-2">
           <div className="flex items-center gap-1">
             <button
               onClick={() => setQty((q) => Math.max(1, q - 1))}

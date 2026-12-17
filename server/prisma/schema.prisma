@@ -1522,6 +1522,20 @@ model Prize {
   createdById   String? // who added it - shown to everyone, not just adults
   suggested     Boolean    @default(false) // kid-submitted wishlist item, awaiting adult approval
   suggestedById String?
+  createdAt     DateTime   @default(now())
+  // When it was archived (null while active). Orders the store's per-section
+  // archives newest-archived first.
+  archivedAt    DateTime?
+  // Wishlist lifecycle for a kid-requested prize: 'PENDING' (waiting on an
+  // adult - `suggested` is true only in this state), 'APPROVED' (an adult
+  // reviewed it into the store; the prize carries on as a normal prize and
+  // this stays as the record of where it came from) or 'DENIED' (declined:
+  // kept out of every store list but retained so there is a history, and so
+  // it can be revived back to PENDING or deleted for good). null = an adult
+  // added it directly, never a request.
+  suggestionStatus     String?
+  suggestionResolvedAt DateTime?
+  suggestionResolvedById String?
   // Casey's own instruction 2026-09 - "Fulfilled" reads wrong for something
   // that's not a physical handoff (tech time, a late bedtime). true (default,
   // matches every prior prize's actual behavior) = normal request->approve
@@ -1570,6 +1584,8 @@ model Prize {
 
   @@index([familyId])
   @@index([locationId])
+  @@index([familyId, suggestionStatus])
+  @@index([familyId, archived])
 }
 
 model PrizeAssignment {

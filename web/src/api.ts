@@ -1485,6 +1485,13 @@ export interface StorePrize {
   suggested: boolean;
   suggestedById?: string | null;
   suggestedByName?: string | null;
+  // Wishlist lifecycle - null for a prize an adult added directly. A pending
+  // request is `suggested` (and 'PENDING'); an approved one stays 'APPROVED'
+  // as a record of where it came from. DENIED ones never come back from the
+  // store list - they live in the request history (prizeRequests).
+  suggestionStatus?: 'PENDING' | 'APPROVED' | 'DENIED' | null;
+  // When the wishlist request was made (null for a prize that was never one).
+  requestedAt?: string | null;
   // true (default) = normal request->approve queue; false = redeem()
   // resolves straight to FULFILLED, no adult action. Not PASS-exclusive but
   // that's the type it's really for.
@@ -1511,6 +1518,33 @@ export interface StorePrize {
   // PassCard) - same reasoning as remainingNow, one source of truth.
   blockedToday?: boolean;
 }
+
+// One answered wishlist request, as the request-history endpoint returns it.
+export interface PrizeRequest {
+  id: string;
+  name: string;
+  description?: string | null;
+  image?: string | null;
+  imageCrop?: CropRect | null;
+  url?: string | null;
+  status: 'APPROVED' | 'DENIED';
+  requestedAt: string;
+  resolvedAt: string | null;
+  resolvedByName: string | null;
+  requestedById: string | null;
+  requestedByName: string | null;
+  tokenCost: number;
+  // Approved and still in the store (not since archived or bought out).
+  inStore: boolean;
+}
+
+export interface PrizeRequestPage {
+  items: PrizeRequest[];
+  hasMore: boolean;
+  counts: { pending: number; approved: number; denied: number };
+}
+
+export type PrizeArchiveKind = 'ITEM' | 'PASS' | 'POOL';
 
 export interface Redemption {
   id: string;
@@ -1958,6 +1992,18 @@ export const api = {
   updatePrize: (id: string, body: Record<string, unknown>, kioskToken?: string) =>
     req<StorePrize>(`/prizes/${id}`, { method: 'PATCH', body: JSON.stringify(body) }, kioskToken),
   deletePrize: (id: string) => req(`/prizes/${id}`, { method: 'DELETE' }),
+  // Declining keeps the request in the history (revivable); deletePrize is the permanent delete.
+  declinePrizeRequest: (id: string) => req(`/prizes/${id}/decline`, { method: 'POST' }),
+  revivePrizeRequest: (id: string) => req(`/prizes/${id}/revive-request`, { method: 'POST' }),
+  prizeRequests: (opts: { status?: 'APPROVED' | 'DENIED'; skip?: number; take?: number } = {}) => {
+    const sp = new URLSearchParams({ skip: String(opts.skip ?? 0), take: String(opts.take ?? 10) });
+    if (opts.status) sp.set('status', opts.status);
+    return req<PrizeRequestPage>(`/prizes/requests?${sp}`);
+  },
+  prizeArchive: (kind: PrizeArchiveKind, opts: { skip?: number; take?: number } = {}) => {
+    const sp = new URLSearchParams({ kind, skip: String(opts.skip ?? 0), take: String(opts.take ?? 12) });
+    return req<{ items: StorePrize[]; hasMore: boolean; total: number }>(`/prizes/archive?${sp}`);
+  },
   redeemPrize: (id: string, quantity?: number) =>
     req<Redemption>(`/prizes/${id}/redeem`, { method: 'POST', body: JSON.stringify({ quantity }) }),
   redemptions: (opts: { userId?: string; prizeId?: string; skip?: number; take?: number } = {}) => {
