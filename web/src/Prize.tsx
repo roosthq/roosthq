@@ -3,6 +3,7 @@ import type { CropRect, Member, Redemption, StorePrize } from './api';
 import TokenBadge from './TokenBadge';
 import Modal from './Modal';
 import LucideIcon from './LucideIcon';
+import LoadMoreButton from './LoadMoreButton';
 import { cropBackgroundStyle } from './ImageCropper';
 import { formatDate } from './dateFormat';
 
@@ -301,6 +302,9 @@ export function PrizeDetailModal({
   isAdult,
   balance,
   history,
+  historyHasMore = false,
+  historyLoadingMore = false,
+  onLoadMoreHistory,
   members,
   memberName,
   onClose,
@@ -320,6 +324,10 @@ export function PrizeDetailModal({
   balance: number;
   // Purchase history for this prize - adults/owners only; omit entirely for kids.
   history?: Redemption[];
+  // The history arrives a page (10) at a time; these drive its "Load more" button.
+  historyHasMore?: boolean;
+  historyLoadingMore?: boolean;
+  onLoadMoreHistory?: () => void;
   // Family roster, for the "who watched along?" picker below - adults only,
   // same gate as history. Omit to leave that action off entirely (e.g. no
   // onChargeCoViewer wired at this call site).
@@ -549,6 +557,7 @@ export function PrizeDetailModal({
                 })}
               </ul>
             )}
+            {onLoadMoreHistory && <LoadMoreButton hasMore={historyHasMore} loading={historyLoadingMore} onClick={onLoadMoreHistory} />}
           </div>
         )}
     </Modal>

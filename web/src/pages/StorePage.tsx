@@ -248,7 +248,7 @@ export default function StorePage({
   // adults/owners only (enforced server-side too). A pure drill-down list,
   // nothing else depends on completeness - real pagination is safe here.
   const prizeHistoryPage = usePaginatedList<Redemption>(
-    (skip) => (isAdult && viewing ? api.redemptions({ prizeId: viewing.id, skip }) : Promise.resolve({ items: [], hasMore: false })),
+    (skip) => (isAdult && viewing ? api.redemptions({ prizeId: viewing.id, skip, take: 10 }) : Promise.resolve({ items: [], hasMore: false })),
     [isAdult, viewing],
   );
 
@@ -731,6 +731,9 @@ export default function StorePage({
               isAdult={isAdult}
               balance={balance}
               history={prizeHistoryPage.items}
+              historyHasMore={prizeHistoryPage.hasMore}
+              historyLoadingMore={prizeHistoryPage.loadingMore}
+              onLoadMoreHistory={prizeHistoryPage.loadMore}
               members={members}
               memberName={memberName}
               onClose={() => setViewing(null)}
