@@ -23,6 +23,10 @@ All notable changes to Roost HQ. Releases are git tags (`v0.1.0`); the default
 - Scrolling a profile on the kiosk is smooth on a Pi 4. The scrolling list now gets its own
   graphics layer, so the screen is drawn once instead of on every scroll step (measured: about
   98% less drawing work).
+- The kiosk test panel (owner's wrench button) has a new Debugging tab with an on/off switch for
+  the performance readout, remembered per device, and a list of where the logs live. An optional
+  logger script, `deploy/kiosk-perf-log.py`, saves the readout's numbers to `~/kiosk-perf.log`
+  on the kiosk computer.
 - Kiosk tuning for slow screens: add `&perf=low` to a kiosk link for a light mode (no
   shadows, no looping animation, plain cross-fade screensaver with no blurred backdrop),
   and `&debug=1` for a corner readout of frame rate, slow frames, long tasks, memory and

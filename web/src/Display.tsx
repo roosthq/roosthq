@@ -62,7 +62,7 @@ import Modal from './Modal';
 import { parseLocalDate, useWeather } from './useWeather';
 import { dget, dpost, dpatch, displayToken as token } from './displayApi';
 import DropdownDetails from './DropdownDetails';
-import { debugOverlay } from './kioskPerf';
+import { useDebugOverlay } from './kioskPerf';
 const KioskDebug = lazyBoundary(() => import('./KioskDebug'));
 
 // A plain window.location.reload() is a NAVIGATION, not a guaranteed fresh
@@ -178,6 +178,7 @@ export default function Display() {
   const [stickerBookOpen, setStickerBookOpen] = useState(false);
   const [pickerStickers, setPickerStickers] = useState<{ userId: string; count: number; recent: { subject: string; grade: number }[] }[]>([]);
   const [testPanelOpen, setTestPanelOpen] = useState(false);
+  const debugOverlay = useDebugOverlay();
   // #9 - its own button, not tucked inside My Stats (an extra step that
   // doesn't make sense when they can't get to My Stats' content anyway once
   // it's frozen - see the presence-freeze wrapper below). Uses the same
