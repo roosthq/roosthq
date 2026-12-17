@@ -527,7 +527,7 @@ export default function ProfilePage({
 
       {awardDetail && <AwardHistoryModal award={awardDetail} onClose={() => setAwardDetail(null)} />}
 
-      {isAdult && (!tokensOff || familyFeatureEnabled(family, 'streakFreeze')) && (
+      {isAdult && !tokensOff && (
         <AdjustPanel
           name={name}
           tokenName={tokenName}
