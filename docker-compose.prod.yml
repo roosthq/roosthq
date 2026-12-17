@@ -24,7 +24,11 @@ services:
   # flow exactly, just without the fragile live-reload underneath it.
   server:
     command: npm run start:prod
-    volumes: !reset []
+    # The dev bind-mount is dropped (see above), but the screensaver's photo
+    # files need somewhere that outlives a rebuild: a named volume. Metadata is
+    # in MySQL (so in the nightly dump); the image files are NOT - see DEPLOY.md.
+    volumes: !override
+      - screensaver_data:/data/screensaver
     ports: !override
       - "127.0.0.1:3000:3000"
     # UPDATER_URL's default (bare service name, no override needed in most
@@ -34,6 +38,7 @@ services:
     environment:
       UPDATER_URL: ${UPDATER_URL:-http://updater:4100}
       UPDATE_SHARED_SECRET: ${UPDATE_SHARED_SECRET}
+      SCREENSAVER_DIR: /data/screensaver
 
   # Explicitly re-target `runtime` - compose deep-merges the `build:` mapping
   # across files rather than replacing it wholesale, so leaving `target` out
@@ -143,3 +148,4 @@ services:
 
 volumes:
   caddy_data:
+  screensaver_data:

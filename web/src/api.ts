@@ -1311,6 +1311,43 @@ export interface FamilyLocation {
   users: Array<{ userId: string }>;
 }
 
+// Look of a display's screensaver (DisplayConfig.screensaver). Mirrors
+// server/src/display/screensaver-settings.ts - keep the two in step.
+export type ScreensaverOrder = 'shuffle' | 'newest' | 'chronological';
+export type ScreensaverTransition = 'fade' | 'slide' | 'kenburns' | 'none';
+export type ScreensaverPosition = 'center' | 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
+export interface ScreensaverSettings {
+  mode: 'clock' | 'photos';
+  background: { type: 'black' | 'color' | 'image'; color: string; imageId: string | null };
+  albumIds: string[]; // [] = every album
+  order: ScreensaverOrder;
+  seed: string; // '' = this display's own id (kiosks get the resolved value)
+  intervalSec: number;
+  transition: ScreensaverTransition;
+  fit: 'fit' | 'fill';
+  dim: number;
+  position: ScreensaverPosition;
+  showClock: boolean;
+  showWeather: boolean;
+  showToday: boolean;
+}
+export type ScreensaverPatch = Partial<Omit<ScreensaverSettings, 'background'>> & { background?: Partial<ScreensaverSettings['background']> };
+
+export interface ScreensaverPhotoInfo {
+  id: string;
+  albumId: string | null;
+  width: number;
+  height: number;
+  takenAt: string | null;
+  createdAt: string;
+}
+export interface ScreensaverLibrary {
+  albums: Array<{ id: string; name: string; photoCount: number }>;
+  backgrounds: ScreensaverPhotoInfo[];
+  photoCount: number;
+  limits: { photos: number; backgrounds: number };
+}
+
 export interface DisplayConfig {
   id: string;
   name: string;
@@ -1328,7 +1365,11 @@ export interface DisplayConfig {
   weatherLocation: string | null;
   bedtimeStart: string | null;
   bedtimeEnd: string | null;
+  screensaver: ScreensaverSettings;
 }
+
+// What the Settings page sends to PATCH /displays/:id - screensaver is a partial.
+export type DisplayPatch = Partial<Omit<DisplayConfig, 'screensaver'>> & { screensaver?: ScreensaverPatch };
 
 // The resolved config a kiosk renders (id may be null for legacy/default).
 export interface ResolvedDisplayConfig {
@@ -1346,6 +1387,7 @@ export interface ResolvedDisplayConfig {
   weatherLocation: string | null;
   bedtimeStart: string | null;
   bedtimeEnd: string | null;
+  screensaver: ScreensaverSettings; // seed already resolved
 }
 
 // The kiosk screensaver's "at a glance" feed (GET /display/today). `date`
@@ -1496,6 +1538,13 @@ export interface Redemption {
 
 export const BASE_URL = BASE;
 
+// Image URL for a screensaver photo as seen from the Settings page (the
+// signed-in session cookie authorizes it). The kiosk builds its own with the
+// display token - see displayApi.ts.
+export function screensaverPhotoUrl(id: string, size?: 'thumb'): string {
+  return `${BASE}/display/screensaver/photo/${id}${size ? `?size=${size}` : ''}`;
+}
+
 // Fired on window whenever a notification's read state changes, so the Nav
 // bell badge can refetch immediately instead of waiting for its next poll.
 export const NOTIFICATIONS_CHANGED_EVENT = 'rhq:notifications-changed';
@@ -1601,6 +1650,7 @@ export const api = {
     onScreenKeyboard?: boolean;
     screensaverMinutes?: number;
     weatherLocation?: string | null;
+    screensaver?: ScreensaverPatch;
   }) => req<DisplayConfig>('/displays', { method: 'POST', body: JSON.stringify(body) }),
   updateDisplay: (
     id: string,
@@ -1614,8 +1664,22 @@ export const api = {
       onScreenKeyboard: boolean;
       screensaverMinutes: number;
       weatherLocation: string | null;
+      screensaver: ScreensaverPatch;
     }>,
   ) => req<DisplayConfig>(`/displays/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
+
+  // Screensaver photo library (owner / family manager). The files themselves
+  // are fetched with screensaverPhotoUrl, not through req().
+  screensaverLibrary: () => req<ScreensaverLibrary>('/screensaver'),
+  createScreensaverAlbum: (name: string) =>
+    req<{ id: string; name: string; photoCount: number }>('/screensaver/albums', { method: 'POST', body: JSON.stringify({ name }) }),
+  renameScreensaverAlbum: (id: string, name: string) =>
+    req<{ ok: boolean }>(`/screensaver/albums/${id}`, { method: 'PATCH', body: JSON.stringify({ name }) }),
+  deleteScreensaverAlbum: (id: string) => req<{ ok: boolean; removed: number }>(`/screensaver/albums/${id}`, { method: 'DELETE' }),
+  screensaverAlbumPhotos: (albumId: string) => req<ScreensaverPhotoInfo[]>(`/screensaver/albums/${albumId}/photos`),
+  addScreensaverPhoto: (body: { albumId?: string | null; kind?: 'PHOTO' | 'BACKGROUND'; image: string; thumb?: string; takenAt?: string | null }) =>
+    req<ScreensaverPhotoInfo>('/screensaver/photos', { method: 'POST', body: JSON.stringify(body) }),
+  removeScreensaverPhoto: (id: string) => req<{ ok: boolean }>(`/screensaver/photos/${id}`, { method: 'DELETE' }),
   deleteDisplay: (id: string) => req(`/displays/${id}`, { method: 'DELETE' }),
   // Pushes a reload to every kiosk currently on this config (or, with no id,
   // every kiosk in the family) over the SSE stream they already hold open -

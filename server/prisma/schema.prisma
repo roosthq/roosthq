@@ -178,6 +178,46 @@ model Family {
   publishedMiniGames PublishedMiniGame[]
   learningGamesSettings LearningGamesSettings?
   choreBonusSettings    ChoreBonusSettings?
+  screensaverAlbums     ScreensaverAlbum[]
+  screensaverPhotos     ScreensaverPhoto[]
+}
+
+// ---------- Screensaver photo gallery ----------
+// Family-wide photo pool the kiosk screensaver plays as a slideshow. The image
+// bytes live on disk (SCREENSAVER_DIR, a Docker volume in prod), NOT in MySQL:
+// hundreds of photos would balloon the nightly mysqldump (JPEGs don't gzip) and
+// the 5MB JSON body limit makes data: URIs a poor fit. These rows are metadata.
+// A display shows every album unless its screensaver settings pick specific ones.
+model ScreensaverAlbum {
+  id        String   @id @default(cuid())
+  familyId  String
+  name      String
+  createdAt DateTime @default(now())
+
+  family Family             @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  photos ScreensaverPhoto[]
+
+  @@index([familyId])
+}
+
+model ScreensaverPhoto {
+  id          String   @id @default(cuid())
+  familyId    String
+  albumId     String? // null for a BACKGROUND image (not part of any slideshow)
+  kind        String   @default("PHOTO") // PHOTO | BACKGROUND
+  mime        String // image/jpeg - the client re-encodes everything to JPEG
+  width       Int
+  height      Int
+  bytes       Int
+  takenAt     DateTime? // from the original file's date when the browser knew it; drives "in order taken"
+  createdById String
+  createdAt   DateTime @default(now())
+
+  family Family            @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  album  ScreensaverAlbum? @relation(fields: [albumId], references: [id], onDelete: Cascade)
+
+  @@index([familyId, kind])
+  @@index([albumId])
 }
 
 // ---------- Icons ----------
@@ -319,6 +359,11 @@ model DisplayConfig {
   onScreenKeyboard   Boolean  @default(false) // pop up a touch keyboard on text fields (Pi kiosks have no hardware one)
   screensaverMinutes Int      @default(0) // show a full-screen clock after this many idle minutes; 0 = never
   weatherLocation    String? // free-text city for the screensaver's weather (Open-Meteo geocoded); unset = no weather shown
+  // Look of the screensaver: photo slideshow vs plain background, timing,
+  // transition, order, fit, overlay position, albums. Free-form JSON validated
+  // and defaulted by display/screensaver-settings.ts (null = the original
+  // black clock screen), so adding a knob never needs a migration.
+  screensaver        Json?
   bedtimeStart       String? // "HH:MM" - kiosk dims into bedtime mode inside this window; unset = never
   bedtimeEnd         String? // "HH:MM" - end of the bedtime window (may cross midnight)
   createdById        String

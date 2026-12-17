@@ -49,3 +49,14 @@ async function dwrite<T>(method: string, path: string, body: unknown): Promise<T
   if (!res.ok) throw new Error(await messageFor(res));
   return (await res.json()) as T;
 }
+
+// URL for a screensaver photo on the kiosk. An <img> can't send headers, so the
+// display token rides in the query string (the same way the SSE stream's does).
+export function displayPhotoUrl(id: string, size?: 'thumb'): string {
+  const sp = new URLSearchParams();
+  if (size) sp.set('size', size);
+  if (displayToken) sp.set('token', displayToken);
+  if (displayConfigId) sp.set('config', displayConfigId);
+  const qs = sp.toString();
+  return `${BASE_URL}/display/screensaver/photo/${id}${qs ? `?${qs}` : ''}`;
+}

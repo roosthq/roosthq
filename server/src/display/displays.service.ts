@@ -9,6 +9,8 @@ import { DEFAULT_TIMEZONE, addDaysToKey, endOfDayInZone, startOfDayInZone, today
 import { HOLIDAYS_CALENDAR_ID, HOLIDAYS_CALENDAR_NAME, HOLIDAYS_CALENDAR_COLOR } from '../holidays/holidays.service';
 import { isVisibleAtLocations } from '../calendars/calendar-visibility';
 import { isFeatureEnabled } from '../common/features';
+import { ScreensaverService } from './screensaver.service';
+import { mergeScreensaver, sanitizeScreensaver, type ScreensaverSettings } from './screensaver-settings';
 
 // Same synthetic entry CalendarsService.listShared appends - kept in sync
 // deliberately (both need the exact same id/name/color so a display's
@@ -78,6 +80,9 @@ export interface DisplayConfigInput {
   weatherLocation?: string | null;
   bedtimeStart?: string | null;
   bedtimeEnd?: string | null;
+  // A partial update, merged over what's stored (see mergeScreensaver). Owner /
+  // family manager only - checked in create()/update() below.
+  screensaver?: Partial<Omit<ScreensaverSettings, 'background'>> & { background?: Partial<ScreensaverSettings['background']> };
 }
 
 export interface ResolvedConfig {
@@ -95,6 +100,9 @@ export interface ResolvedConfig {
   weatherLocation: string | null;
   bedtimeStart: string | null;
   bedtimeEnd: string | null;
+  // Always complete. `seed` is already resolved to the display's own id when the
+  // owner never set one, so every kiosk has a stable seed to shuffle with.
+  screensaver: ScreensaverSettings;
 }
 
 @Injectable()
@@ -105,6 +113,7 @@ export class DisplaysService {
     private displayEvents: DisplayEventsService,
     private localCalendars: LocalCalendarsService,
     private chores: ChoresService,
+    private screensaverSvc: ScreensaverService,
   ) {}
 
   private async assertAdult(userId: string) {
@@ -126,8 +135,15 @@ export class DisplaysService {
     return c;
   }
 
-  list(familyId: string) {
-    return this.prisma.displayConfig.findMany({ where: { familyId }, orderBy: { createdAt: 'asc' } });
+  // The raw column is free-form JSON (or null); the settings page always gets it
+  // completed with defaults so it never has to know what "unset" looks like.
+  private withScreensaver<T extends { screensaver: unknown }>(row: T): Omit<T, 'screensaver'> & { screensaver: ScreensaverSettings } {
+    return { ...row, screensaver: sanitizeScreensaver(row.screensaver) };
+  }
+
+  async list(familyId: string) {
+    const rows = await this.prisma.displayConfig.findMany({ where: { familyId }, orderBy: { createdAt: 'asc' } });
+    return rows.map((r) => this.withScreensaver(r));
   }
 
   // Pushes a reload over the same SSE stream every kiosk already holds open -
@@ -150,7 +166,13 @@ export class DisplaysService {
     // checklist yet) = inherit; only a real array is an explicit override.
     const calendarIds =
       dto.calendarIds == null ? null : await this.constrainToLocation(familyId, locationId, dto.calendarIds);
-    return this.prisma.displayConfig.create({
+    let screensaver: ScreensaverSettings | undefined;
+    if (dto.screensaver !== undefined) {
+      await this.screensaverSvc.assertManager(actorId);
+      screensaver = mergeScreensaver(null, dto.screensaver);
+      await this.screensaverSvc.checkSettingsRefs(familyId, screensaver);
+    }
+    const created = await this.prisma.displayConfig.create({
       data: {
         familyId,
         name: dto.name?.trim() || 'Display',
@@ -166,9 +188,11 @@ export class DisplaysService {
         weatherLocation: dto.weatherLocation?.trim() || null,
         bedtimeStart: dto.bedtimeStart?.trim() || null,
         bedtimeEnd: dto.bedtimeEnd?.trim() || null,
+        screensaver: screensaver ? (screensaver as unknown as Prisma.InputJsonValue) : Prisma.DbNull,
         createdById: actorId,
       },
     });
+    return this.withScreensaver(created);
   }
 
   async update(familyId: string, actorId: string, id: string, dto: DisplayConfigInput) {
@@ -206,12 +230,20 @@ export class DisplaysService {
     if (dto.weatherLocation !== undefined) data.weatherLocation = dto.weatherLocation?.trim() || null;
     if (dto.bedtimeStart !== undefined) data.bedtimeStart = dto.bedtimeStart?.trim() || null;
     if (dto.bedtimeEnd !== undefined) data.bedtimeEnd = dto.bedtimeEnd?.trim() || null;
+    if (dto.screensaver !== undefined) {
+      // Wider than the assertAdult above: how the screensaver looks, and which
+      // photos it plays, is for owners and family managers only.
+      await this.screensaverSvc.assertManager(actorId);
+      const merged = mergeScreensaver(existing.screensaver, dto.screensaver);
+      await this.screensaverSvc.checkSettingsRefs(familyId, merged);
+      data.screensaver = merged as unknown as Prisma.InputJsonValue;
+    }
     const updated = await this.prisma.displayConfig.update({
       where: { id },
       data,
     });
     this.displayEvents.publish(familyId, { type: 'display', id });
-    return updated;
+    return this.withScreensaver(updated);
   }
 
   // Family-wide token balances for the idle profile picker - no signed-in
@@ -357,6 +389,7 @@ export class DisplaysService {
         weatherLocation: null,
         bedtimeStart: null,
         bedtimeEnd: null,
+        screensaver: sanitizeScreensaver(null),
       };
     }
     return {
@@ -374,6 +407,7 @@ export class DisplaysService {
       weatherLocation: null,
       bedtimeStart: null,
       bedtimeEnd: null,
+      screensaver: sanitizeScreensaver(null),
     };
   }
 
@@ -397,6 +431,7 @@ export class DisplaysService {
       weatherLocation: string | null;
       bedtimeStart: string | null;
       bedtimeEnd: string | null;
+      screensaver: unknown;
     },
   ): Promise<ResolvedConfig> {
     // null = inherit (no override ever set, or switched back to automatic) -
@@ -423,6 +458,10 @@ export class DisplaysService {
       weatherLocation: c.weatherLocation,
       bedtimeStart: c.bedtimeStart,
       bedtimeEnd: c.bedtimeEnd,
+      screensaver: (() => {
+        const ss = sanitizeScreensaver(c.screensaver);
+        return { ...ss, seed: ss.seed || c.id };
+      })(),
     };
   }
 

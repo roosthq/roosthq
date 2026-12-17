@@ -1611,7 +1611,7 @@ export default function Display() {
           refreshSignal={dataRefreshSignal}
         />
       )}
-      {screensaverOn && <Screensaver weather={weather} onDismiss={() => setScreensaverOn(false)} />}
+      {screensaverOn && <Screensaver weather={weather} config={config} onDismiss={() => setScreensaverOn(false)} />}
 
       {pinFor && (
         <div className="fixed inset-0 flex items-center justify-center bg-black/40 p-4">

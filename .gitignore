@@ -13,6 +13,9 @@ npm-debug.log*
 # Prisma
 server/prisma/*.db
 
+# Screensaver photo files in local dev (a Docker volume in prod)
+/server/data/
+
 # DB backups (backup sidecar dumps here on the VM)
 /backups/
 

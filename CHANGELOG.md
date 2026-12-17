@@ -6,6 +6,21 @@ All notable changes to Roost HQ. Releases are git tags (`v0.1.0`); the default
 ## Unreleased
 
 ### Added
+- Photo screensaver. Owners and family managers can upload photos into albums
+  (Settings > Displays > Screensaver photos) and set each display to play them as a
+  slideshow when it goes idle. Per display: which albums, how long each photo stays up
+  (5 seconds to 10 minutes), the transition (fade, slide, slow zoom and pan, or none),
+  whether to show the whole photo over a blurred copy of itself or fill the screen, and how
+  much to darken the photo behind the clock. The clock, weather and today list can sit in
+  any corner or the center, and each can be hidden. Without photos, the screensaver can use
+  black, a solid color, or a still picture of your choosing as its background. Photos are
+  shrunk in the browser before upload, which also removes location data from them, and are
+  stored as files in a Docker volume (not the database), so they are not in the nightly
+  database dump (see DEPLOY.md).
+- The slideshow's shuffle is stable and unique per display. Two screens playing the same
+  photos play them in different orders, and a photo you add (or remove) while a screen is
+  running slots into that screen's order without reshuffling the rest. "Reshuffle this
+  display" picks a new order. Also available: newest added first, and oldest photo first.
 - Wall display: the signed-in person's token balance is now much larger and pinned at the
   top of their panel, together with the Rules, My stats and Status buttons, so they stay in
   view while scrolling down the chores. (They used to scroll away with the list.)

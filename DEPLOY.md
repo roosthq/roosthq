@@ -340,6 +340,18 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d server
 Restoring replaces the current data with the backup's. The server re-applies any newer
 migrations on start.
 
+**Screensaver photos are not in the database dump.** The photo list (albums, sizes,
+dates) is in MySQL and so in the nightly dump, but the image files live in the
+`screensaver_data` Docker volume. They survive rebuilds and updates, but not a lost disk.
+If the photos matter to you, copy them out now and then:
+
+```bash
+docker run --rm -v roost-hq_screensaver_data:/data -v "$PWD":/out alpine tar czf /out/screensaver-photos.tgz -C /data .
+```
+
+(The volume is named `<project>_screensaver_data`; check `docker volume ls` if yours differs.)
+A restored database whose photo files are missing just shows those photos as gaps - nothing breaks.
+
 **Reminders:**
 - No router ports are opened - all traffic comes through the tunnel. Don't port-forward.
 - Don't change `SESSION_SECRET` / `TOKEN_ENCRYPTION_KEY` after launch (it logs everyone

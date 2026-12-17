@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "vite --host",
     "build": "tsc && vite build",
+    "test:order": "node scripts/test-screensaver-order.mjs",
     "preview": "vite preview --host"
   },
   "dependencies": {

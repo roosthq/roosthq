@@ -8,6 +8,7 @@ import {
   type Member,
   type SharedCalendar,
   type DisplayConfig,
+  type DisplayPatch,
   type FamilyLocation,
 } from '../api';
 import { CalendarFilterDropdown } from './CalendarPage';
@@ -20,6 +21,7 @@ import UpdatesPanel from '../UpdatesPanel';
 import FeaturesTab from './FeaturesTab';
 import IconsTab from './IconsTab';
 import { useDialog } from '../Dialog';
+import { ScreensaverLibraryManager, ScreensaverLook } from '../ScreensaverSettings';
 import { resizeImageFile } from '../Prize';
 
 type TabId = 'features' | 'family' | 'calendars' | 'locations' | 'displays' | 'icons' | 'instance';
@@ -130,6 +132,12 @@ export default function SettingsPage({ me }: { me: Me }) {
           <>
             <Section title="Displays">
               <DisplaysManager />
+            </Section>
+            <Section
+              title="Screensaver photos"
+              help="Photos a display can play as a slideshow when it goes idle. Each display chooses its albums, order and timing under its own settings above."
+            >
+              <ScreensaverLibraryManager />
             </Section>
             <Section title="Kiosk links" help="Mint or revoke the bearer-token links a physical kiosk actually opens.">
               <DisplayAccess />
@@ -609,7 +617,7 @@ function DisplaysManager() {
     setNewName('');
     await refresh();
   }
-  async function patch(id: string, body: Partial<DisplayConfig>) {
+  async function patch(id: string, body: DisplayPatch) {
     await api.updateDisplay(id, body);
     await refresh();
   }
@@ -671,7 +679,7 @@ function DisplayRow({
 }: {
   display: DisplayConfig;
   locations: FamilyLocation[];
-  onPatch: (body: Partial<DisplayConfig>) => Promise<void>;
+  onPatch: (body: DisplayPatch) => Promise<void>;
   onDelete: () => void;
 }) {
   const [calendars, setCalendars] = useState<SharedCalendar[]>([]);
@@ -887,6 +895,7 @@ function DisplayRow({
               <span className="text-slate-500">idle minutes (0 = never) - tap anywhere to wake it</span>
             </div>
           </Field>
+          <ScreensaverLook settings={d.screensaver} onPatch={onPatch} />
         </div>
 
         <div className="sm:col-span-2">
