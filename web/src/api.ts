@@ -1918,6 +1918,7 @@ export const api = {
   adjustTokens: (body: { userId: string; delta: number; reason: string; type?: 'MANUAL' | 'PHYSICAL' }) =>
     req<LedgerEntry>('/tokens/adjust', { method: 'POST', body: JSON.stringify(body) }),
   deleteLedgerEntry: (id: string) => req(`/tokens/ledger/${id}`, { method: 'DELETE' }),
+  deleteStreakFreezeEntry: (id: string) => req(`/streak-freeze/ledger/${id}`, { method: 'DELETE' }),
   activity: (userId?: string, skip = 0, take = 50) => {
     const sp = new URLSearchParams({ skip: String(skip), take: String(take) });
     if (userId) sp.set('userId', userId);

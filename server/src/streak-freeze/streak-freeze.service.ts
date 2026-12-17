@@ -48,6 +48,44 @@ export class StreakFreezeService {
     return { userId, bonusStreakFreezes };
   }
 
+  // Strikes one history entry for a freeze an adult gave (or took back) and
+  // reverses its effect on the bank, clamped at 0 like adjust(). Same "self,
+  // or strictly senior" rule as deleting a token entry. Not offered for a
+  // freeze a chore already spent (CHORE_USED): that one did its job, and
+  // reversing it would hand out a free freeze. A freeze that came from an
+  // award that still exists is removed by removing the award, which claws it
+  // back itself; deleting the row too would take it twice.
+  async deleteEntry(familyId: string, actorId: string, entryId: string) {
+    await assertFeatureEnabled(this.prisma, familyId, 'streakFreeze');
+    const actor = await this.prisma.user.findUnique({ where: { id: actorId } });
+    if (!actor || actor.role === 'KID') throw new ForbiddenException('Adults only');
+    const entry = await this.prisma.streakFreezeLedger.findFirst({ where: { id: entryId, user: { familyId } } });
+    if (!entry) throw new NotFoundException('Freeze entry not found');
+    if (entry.type === 'CHORE_USED') throw new BadRequestException('A freeze that already protected a chore cannot be deleted');
+    if (entry.type === 'AWARD' && entry.delta > 0 && entry.refId) {
+      const grant = await this.prisma.awardGrant.findUnique({ where: { id: entry.refId }, select: { id: true } });
+      if (grant) throw new BadRequestException('This freeze came with an award. Remove the award instead and it takes the freeze back.');
+    }
+    const target = await this.prisma.user.findFirst({ where: { id: entry.userId, familyId } });
+    if (!target) throw new NotFoundException('Member not found');
+    const createdBySelf = entry.createdById === actorId;
+    const seniorTo =
+      actor.role === 'OWNER'
+        ? target.role !== 'OWNER'
+        : actor.role === 'FAMILY_MANAGER'
+          ? target.role === 'ADULT' || target.role === 'KID'
+          : target.role === 'KID';
+    if (!createdBySelf && !seniorTo) throw new ForbiddenException('Not allowed to delete this entry');
+    const bonusStreakFreezes = await this.prisma.$transaction(async (tx) => {
+      await tx.streakFreezeLedger.delete({ where: { id: entryId } });
+      const cur = await tx.user.findUniqueOrThrow({ where: { id: entry.userId }, select: { bonusStreakFreezes: true } });
+      const next = Math.max(0, cur.bonusStreakFreezes - entry.delta);
+      await tx.user.update({ where: { id: entry.userId }, data: { bonusStreakFreezes: next } });
+      return next;
+    });
+    return { ok: true, userId: entry.userId, bonusStreakFreezes };
+  }
+
   // Award/reward-game grant path - the award or pool entry granting this was
   // already an adult's deliberate choice when they set it up, so this skips
   // the adult/feature re-check (matches how AwardsService/RewardGamesService

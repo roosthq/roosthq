@@ -123,7 +123,7 @@ export default function ProfilePage({
   const targetId = id ?? me.id;
   const isAdult = me.role === 'OWNER' || me.role === 'FAMILY_MANAGER' || me.role === 'ADULT';
   const viewingSelf = targetId === me.id;
-  const { confirm } = useDialog();
+  const { confirm, alert } = useDialog();
 
   const [members, setMembers] = useState<Member[]>([]);
   const [allBalances, setAllBalances] = useState<Record<string, number>>({});
@@ -292,13 +292,25 @@ export default function ProfilePage({
   // the merged row's own "token:<id>" key.
   async function deleteActivityEntry(a: ActivityEntry) {
     if (
-      !(await confirm(`Delete "${a.label}" (${(a.amount ?? 0) >= 0 ? '+' : ''}${a.amount})? This can't be undone.`, {
-        danger: true,
-        confirmLabel: 'Delete',
-      }))
+      !(await confirm(
+        a.kind.startsWith('FREEZE_')
+          ? `Delete "${a.label}" (${(a.amount ?? 0) >= 0 ? '+' : ''}${a.amount} freeze${Math.abs(a.amount ?? 0) === 1 ? '' : 's'})? Their freeze count goes ${(a.amount ?? 0) >= 0 ? 'down' : 'back up'} by ${Math.abs(a.amount ?? 0)}. This can't be undone.`
+          : `Delete "${a.label}" (${(a.amount ?? 0) >= 0 ? '+' : ''}${a.amount})? This can't be undone.`,
+        {
+          danger: true,
+          confirmLabel: 'Delete',
+        },
+      ))
     )
       return;
-    await api.deleteLedgerEntry(a.id.slice(a.id.indexOf(':') + 1));
+    const rowId = a.id.slice(a.id.indexOf(':') + 1);
+    try {
+      if (a.kind.startsWith('FREEZE_')) await api.deleteStreakFreezeEntry(rowId);
+      else await api.deleteLedgerEntry(rowId);
+    } catch (e) {
+      await alert((e as Error).message || 'Could not delete that entry');
+      return;
+    }
     await refresh();
     await activityPage.reload();
   }
@@ -620,7 +632,7 @@ export default function ProfilePage({
                 <span className="text-xs text-slate-400" title={formatDateTime(a.createdAt)}>
                   {formatDate(a.createdAt)}
                 </span>
-                {a.kind.startsWith('TOKEN_') && canDeleteLedgerEntry(me.role, member?.role ?? 'OWNER', a.createdById, me.id) && (
+                {(a.kind.startsWith('TOKEN_') || ['FREEZE_MANUAL', 'FREEZE_AWARD', 'FREEZE_GAME'].includes(a.kind)) && canDeleteLedgerEntry(me.role, member?.role ?? 'OWNER', a.createdById, me.id) && (
                   <button onClick={() => deleteActivityEntry(a)} className="btn-delete rounded px-2 py-0.5 text-xs">
                     Delete
                   </button>

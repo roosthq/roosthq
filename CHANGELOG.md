@@ -17,6 +17,13 @@ All notable changes to Roost HQ. Releases are git tags (`v0.1.0`); the default
   Family tab, every feature on the Features tab and every icon category is collapsible too.
   Locations moved from its own tab into the Family tab.
 
+### Fixed
+- Photo screensaver: the blurred fill behind "fit" photos is back on every display. Light mode had
+  switched it off.
+- Streak freezes an adult gave or took back can now be deleted from the person's history, which
+  also reverses the change to their freeze count. A freeze a chore already used cannot be deleted,
+  and a freeze that came with an award is removed by removing the award.
+
 ### Added
 - Evening "mark your chores" reminder (off by default; turn it on in Settings, Features, Chores, and
   pick a time). Once a day, if chores are still open, each person gets a notification listing

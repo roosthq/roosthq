@@ -218,7 +218,7 @@ function SlideView({
   const wrapper: CSSProperties = { position: 'absolute', inset: 0, overflow: 'hidden', backgroundColor: '#000', animation: wrapperAnim, willChange: 'opacity, transform' };
   return (
     <div style={wrapper}>
-      {fit === 'fit' && !isPerfLow() && (
+      {fit === 'fit' && (
         // A blurred copy of the photo fills the bars around a "fit" photo. Done
         // as a tiny image scaled up 8x with a small blur - the same look as a
         // big blur radius, at a sliver of the cost on a Raspberry Pi.

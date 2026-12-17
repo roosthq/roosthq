@@ -183,6 +183,7 @@ export class TokensService {
         amountUnit: 'FREEZE',
         createdAt: f.createdAt,
         createdByName: isAdult ? f.createdBy.displayName : undefined,
+        createdById: isAdult ? f.createdById : undefined,
       });
     }
     for (const n of freezeNotifs) {
