@@ -422,7 +422,7 @@ export default function MiniGamesTab({ isAdult, members, tokenIcon }: { isAdult:
           <section>
             <div className="mb-3">
               <h3 className="font-semibold">Published games</h3>
-              <p className="text-xs text-slate-400">What kids see under Store → Games.</p>
+              <p className="text-xs text-slate-400">What kids see under Play → Games.</p>
             </div>
             {published.length === 0 ? (
               <p className="text-sm text-slate-400">Nothing published yet.</p>

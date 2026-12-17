@@ -250,7 +250,7 @@ with no independent credentials (typical for younger kids).
     created at redeem() time already IS the historical record, same "derive,
     don't duplicate" rule as balances (§8). A #5 reward-game win has no
     REDEEM entry at all (never spent anything) and correctly shows 0.
-  - **Grouped purchase history:** the Store page's per-prize history
+  - **Grouped purchase history:** the Store page's per-prize history (since 2026-12-17 paged 10 at a time, see 19.ab)
     collapses same person + same calendar day + same status (+ same
     used/not-used, for an EVENT, so "mark as used" toggling the group stays
     unambiguous) into one row - a repeatable prize bought several times in a
@@ -1434,7 +1434,7 @@ artifact itself, not repeated here). Building the real platform now:
    All at the same client-cosmetics/server-authoritative trust level the existing
    reveal-games' spin() already operates at.
 3. Web: port Pin & Tumbler (Lock Pick) for real first, into the actual Store >
-   Games tab, real-play and preview off the same component - phone-first.
+   Games tab (now Play > Games, see 19.ab), real-play and preview off the same component - phone-first.
 4. Store UI: catalog management, pool builder (reused from Award), give/publish
    actions, kid shop + pending queue, adult's "published games" mirror view.
 5. Kiosk: `enabledFeatures: 'miniGames'` toggle, Prizes-section sub-panel for both
@@ -1738,3 +1738,12 @@ Driven by an audit of the live bank (4,633 questions): ~630 duplicate rows (SOCI
 - Unmet monsters are a generic "?" egg everywhere (den, result screen, in-play bar); name and art stay hidden until befriended. `session.monsterKnown` (startSession/resumeSession) tells the client.
 - Befriending in a played session plays a full-screen hatch celebration (`MonsterUnlock.tsx`) with two prizes: a one-time token bonus (`5 x tokensPerCorrect x (grade+1)`, ledger refId `monster:<SUBJECT>:<grade>`, paid in the same transaction that creates the `EduMonsterFriend` row so it can only pay once; skipped for tokens-disabled kids; never paid by the getMonsters self-heal) and the monster's collectible sticker (`MonsterSticker`, shown in the Den).
 - Monster Hunts live in their own lane: startSession only resumes a hunt of the same grade (or a non-hunt for a normal start) and closes other open hunts; quitting a hunt abandons it.
+
+### 19.ab Store redo, wishlist history, Play and Awards moved (2026-12-17)
+- **Nav.** Store is prizes only, with `?tab=prizes|passes|pool` driving a sub-nav (pool is adults only; passes show for kids only if any exist; phones get short labels). Games and Learning moved to a **Play** page, Awards to a tab on Profiles. Old `/store?tab=games|learning|awards` links and notification deep links still resolve: the deep-link handler picks the tab (PASS redemptions go to passes) before scrolling.
+- **Uniform cards.** `PrizeCard` and the pass card use fixed slots (16:9 image, clamped title with min height, clamped or placeholder description, always-present meta line, bottom-pinned controls) so missing or extra data never shifts alignment. Grids: 2 columns on phones for prizes, 1 for passes.
+- **Wishlist lifecycle.** `Prize.suggestionStatus` is `PENDING | APPROVED | DENIED | null` (null = adult-created). `suggested` stays true only while PENDING. Approval (review save with `suggested: false`) stamps APPROVED plus `suggestionResolvedAt/ById`. Decline (`POST /prizes/:id/decline`) sets DENIED, archives, stamps the resolver, and removes the pending notification; it no longer deletes. Revive (`POST /prizes/:id/revive-request`) returns it to PENDING. Permanent delete is the existing `DELETE /prizes/:id`. `list()` excludes DENIED, using `NOT_DENIED = OR[null, not DENIED]` because a bare `not` drops NULL rows in SQL.
+- **History and archives.** `GET /prizes/requests?status=APPROVED|DENIED` (adults all, kids their own; counts for pending/approved/denied) and `GET /prizes/archive?kind=ITEM|PASS|POOL` (adults, location-scoped, newest archived first, denied requests excluded), both skip/take paginated with `hasMore`. Migration `20261217180000_prize_requests` adds `createdAt`, `archivedAt`, `suggestionStatus`, `suggestionResolvedAt`, `suggestionResolvedById` and two indexes, and backfills existing rows.
+- **Prize pool guide.** `PoolInfo` explains what a pool is, how a pool prize is won, how weights set odds, and gives idea groups.
+- **Adults see it.** Amber "waiting" panel in Prizes plus a count badge on the tab. Give or take away on a profile is hidden when that profile has tokens off (streak freezes alone are not worth a panel; freezes still bank when tokens are off).
+- **Theming rules learned.** Tailwind 4 preflight gives buttons the arrow cursor, so `index.css` has a base-layer pointer rule. The theme bridge maps `hover:bg-slate-50/100` but not opacity variants (`/60`) or green/red/amber classes; use `web/src/tint.ts` (`tint()`, `tintBorder()`, GREEN/RED/AMBER via `color-mix` on `--surface`/`--text`) for semantic hues.

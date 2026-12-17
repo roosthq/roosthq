@@ -76,8 +76,9 @@ covers the architecture, roadmap, and decisions log behind it.
 | 🪙 **Tokens** | Ledger-derived balances (never a stored number), manual adjustments with an audit trail, family-configurable token name/icon |
 | 🏠 **Split families** | Locations for each household: chores, calendars, prizes and kiosks can be scoped to one home, while a child who lives in both keeps a single set of tokens, streaks, levels and learning progress |
 | 🖼️ **Photo screensaver** | Upload family photos into albums and each wall display plays them as a slideshow when idle: choose albums, timing, transition and fit, set a background color or picture, and place the clock in any corner. Every screen shuffles in its own stable order, and a photo you add slots in without reshuffling |
-| 🎁 **Prizes & Store** | Kid-requested redemptions, adult approval, real price hidden from kids, item or event type, per-location scoping |
-| 🏆 **Awards** | One-off recognitions with a note, optional bonus token wheel or streak-freeze grant |
+| 🎁 **Prizes & Store** | A Store with its own sub-nav: **Prizes**, **Quick passes** (time or permissions bought by the unit) and an adults-only **Prize pool**. Kid-requested redemptions, adult approval, real price hidden from kids, per-location scoping. Every prize renders as the same card however much data it has, and each section keeps a paginated archive with Revive and Delete. Kids can suggest prizes; adults see an amber "waiting" panel, and a **Wishlist history** keeps approved and declined requests (who asked, who answered, when) with Revive and Delete forever |
+| 🎮 **Play** | Mini-games and grade-level Learning sessions in one place (Play > Games, Play > Learning), separate from the Store |
+| 🏆 **Awards** | One-off recognitions with a note, optional bonus token wheel or streak-freeze grant. Found on Profiles > Awards |
 | 📋 **Rules** | Shared and per-kid house rules, viewable from the app or the kiosk |
 | 🎡 **Gamification** | Levels/XP, bonus spin wheels, weighted prize pools, chore races - all per-family toggles |
 | 🏠 **Household widgets** | Meal plan, grocery list, countdowns, announcements - family-wide or per-house scoped |

@@ -120,7 +120,7 @@ export default function PoolEditor({
                   </button>
                 ) : (
                   <span className="block text-xs text-amber-600">
-                    {poolablePrizes.length === 0 ? 'No award-only prizes yet - mark one "Award only" in the Prizes tab first.' : 'Pick a prize below ↓'}
+                    {poolablePrizes.length === 0 ? 'No award-only prizes yet - add one under Store → Prize pool first.' : 'Pick a prize below ↓'}
                   </span>
                 )}
 
@@ -159,7 +159,7 @@ export default function PoolEditor({
                   ))}
                   {poolablePrizes.length === 0 && (
                     <span className="col-span-full text-xs text-slate-400">
-                      No award-only prizes yet - mark one &quot;Award only&quot; in the Prizes tab first.
+                      No award-only prizes yet - add one under Store → Prize pool first.
                     </span>
                   )}
                 </div>

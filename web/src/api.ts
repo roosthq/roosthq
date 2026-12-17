@@ -1231,24 +1231,24 @@ export const FEATURE_TREE: FeatureNode[] = [
   {
     id: 'store',
     label: 'Store',
-    help: 'Prizes and redemptions.',
+    help: 'The Store page: prizes, quick passes (time and permissions bought by the unit), the hidden prize pool, kid wishlist requests with their history, and redemptions.',
     requires: 'tokens',
   },
   {
     id: 'awards',
     label: 'Awards',
-    help: 'The award catalog and give-it flow - independent of Tokens, an award can be a pure badge with no token value.',
+    help: 'The award catalog and give-it flow, found on Profiles > Awards. Independent of Tokens: an award can be a pure badge with no token value.',
   },
   {
     id: 'miniGames',
     label: 'Games',
-    help: 'Skill-based mini-games - hand one to a kid directly, or publish it for kids to buy a play with their own tokens.',
+    help: 'Skill-based mini-games under Play > Games - hand one to a kid directly, or publish it for kids to buy a play with their own tokens.',
     requires: 'tokens',
   },
   {
     id: 'learningGames',
     label: 'Learning games',
-    help: 'Grade-level quiz sessions (math, reading, science, spelling, logic, social studies) with a subject-specific arcade break - tokens per correct answer, bonus for a perfect session.',
+    help: 'Grade-level quiz sessions under Play > Learning (math, reading, science, spelling, logic, social studies) with a subject-specific arcade break - tokens per correct answer, bonus for a perfect session.',
     requires: 'tokens',
   },
   {

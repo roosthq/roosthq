@@ -46,6 +46,11 @@ All notable changes to Roost HQ. Releases are git tags (`v0.1.0`); the default
   waiting list or deleted for good. Kids see their own request history too.
 - The Prize pool tab has a "How the prize pool works" guide: what it is, how a pool prize gets won,
   how weights set the odds, and ideas for what to put in one.
+- Purchase history in a prize's or pass's detail window shows the latest 10, with a **Load more** button.
+- Buttons, links, tabs and dropdowns show the hand cursor again (the new CSS base had dropped it), and disabled ones show the normal arrow.
+- Prize and pass cards now share the same hover shade, and it follows dark themes instead of flashing light.
+- Give or take away panel colors follow dark themes.
+- Help text and hints that still pointed at "Store > Games" or "the Prizes tab" now point at Play > Games and Store > Prize pool.
 
 ### Added
 - Evening "mark your chores" reminder (off by default; turn it on in Settings, Features, Chores, and

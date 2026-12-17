@@ -816,7 +816,7 @@ export function SuggestPrizeModal({
       header={
         <>
           <h3 className="text-lg font-semibold">Request a prize</h3>
-          <p className="mt-1 text-xs text-slate-400">An adult will review this and set the token cost.</p>
+          <p className="mt-1 text-xs text-slate-400">An adult will review this and set the token cost. You can see what they decided under My past requests.</p>
         </>
       }
       footer={
