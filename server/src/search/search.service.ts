@@ -125,8 +125,8 @@ export class SearchService {
       awards: awards.map((a) => ({
         id: a.id,
         label: a.name,
-        // Awards folded into Store as an adult-only tab, not its own route.
-        link: '/store?tab=awards',
+        // Awards are an adult-only tab on the Profiles page.
+        link: '/profile?tab=awards',
       })),
     };
   }

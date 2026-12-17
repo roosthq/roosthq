@@ -4,6 +4,8 @@ import KidNav, { type KidTab } from './KidNav';
 import KidHomePage from './pages/KidHomePage';
 import ChoresPage from './pages/ChoresPage';
 import StorePage from './pages/StorePage';
+import PlayPage from './pages/PlayPage';
+import StoreRouteGate from './StoreRouteGate';
 import ProfilePage from './pages/ProfilePage';
 import MySettingsPage from './pages/MySettingsPage';
 import type { FontSize } from './api';
@@ -40,14 +42,14 @@ export default function KidApp({
   const storeOn = familyFeatureEnabled(family, 'store');
   const miniGamesOn = familyFeatureEnabled(family, 'miniGames');
   const learningGamesOn = familyFeatureEnabled(family, 'learningGames');
-  const storeRouteOn = storeOn || miniGamesOn || learningGamesOn;
+  const playRouteOn = miniGamesOn || learningGamesOn;
   const chorePlural = pluralize(family?.choreWord ?? 'Chore');
 
   const tabs: KidTab[] = [{ to: '/', icon: '🏠', label: 'Home' }];
   if (choresOn) tabs.push({ to: '/chores', icon: '🧹', label: chorePlural });
   if (storeOn) tabs.push({ to: '/store?tab=prizes', icon: '🎁', label: 'Store' });
-  if (miniGamesOn) tabs.push({ to: '/store?tab=games', icon: '🎮', label: 'Play' });
-  if (learningGamesOn) tabs.push({ to: '/store?tab=learning', icon: '📚', label: 'Learn' });
+  if (miniGamesOn) tabs.push({ to: '/play?tab=games', icon: '🎮', label: 'Play' });
+  if (learningGamesOn) tabs.push({ to: '/play?tab=learning', icon: '📚', label: 'Learn' });
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-800">
@@ -61,12 +63,20 @@ export default function KidApp({
           <Route
             path="/store"
             element={
-              storeRouteOn ? (
-                <StorePage me={me} tokenName={tokenName} tokenIcon={tokenIcon} tokenValueUsd={tokenValueUsd} hideTabSwitcher />
+              storeOn ? (
+                <StoreRouteGate>
+                  <StorePage me={me} tokenName={tokenName} tokenIcon={tokenIcon} tokenValueUsd={tokenValueUsd} />
+                </StoreRouteGate>
               ) : (
-                <Navigate to="/" replace />
+                <StoreRouteGate>
+                  <Navigate to="/" replace />
+                </StoreRouteGate>
               )
             }
+          />
+          <Route
+            path="/play"
+            element={playRouteOn ? <PlayPage me={me} tokenName={tokenName} tokenIcon={tokenIcon} hideTabSwitcher /> : <Navigate to="/" replace />}
           />
           {/* :id variant too - ProfilePage's own comment: "Everyone (kids
               included) can browse all family profiles, same as adults."

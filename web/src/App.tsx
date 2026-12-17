@@ -17,7 +17,9 @@ import CalendarPage from './pages/CalendarPage';
 import AwardCelebration from './AwardCelebration';
 import ChoresPage from './pages/ChoresPage';
 import StorePage from './pages/StorePage';
-import ProfilePage from './pages/ProfilePage';
+import PlayPage from './pages/PlayPage';
+import ProfilesArea from './pages/ProfilesArea';
+import StoreRouteGate from './StoreRouteGate';
 import MySettingsPage from './pages/MySettingsPage';
 import SettingsPage from './pages/SettingsPage';
 import OwnerSettingsPage from './pages/OwnerSettingsPage';
@@ -278,10 +280,10 @@ export default function App() {
   }
 
   const choresOn = familyFeatureEnabled(family, 'chores');
-  // Store and Awards are independent features that share the /store route
-  // (see StorePage.tsx) - the route itself only needs blocking if BOTH are
-  // off; which tab shows is StorePage's own call.
-  const storeRouteOn = familyFeatureEnabled(family, 'store') || familyFeatureEnabled(family, 'awards');
+  // Store is prizes only. Games and Learning are /play; Awards is a tab on
+  // /profile (see ProfilesArea).
+  const storeRouteOn = familyFeatureEnabled(family, 'store');
+  const playRouteOn = familyFeatureEnabled(family, 'miniGames') || familyFeatureEnabled(family, 'learningGames');
   const householdOn = familyFeatureEnabled(family, 'household');
   // Blocking: every role including kids, everywhere except the kiosk (which
   // never mounts App - see main.tsx) - if this family HAS locations, being
@@ -336,15 +338,23 @@ export default function App() {
           <Route path="/chores" element={choresOn ? <ChoresPage me={me} /> : <Navigate to="/" replace />} />
           <Route
             path="/store"
-            element={storeRouteOn ? <StorePage me={me} tokenName={tokenName} tokenIcon={tokenIcon} tokenValueUsd={tokenValueUsd} /> : <Navigate to="/" replace />}
+            element={
+              <StoreRouteGate>
+                {storeRouteOn ? <StorePage me={me} tokenName={tokenName} tokenIcon={tokenIcon} tokenValueUsd={tokenValueUsd} /> : <Navigate to="/" replace />}
+              </StoreRouteGate>
+            }
+          />
+          <Route
+            path="/play"
+            element={playRouteOn ? <PlayPage me={me} tokenName={tokenName} tokenIcon={tokenIcon} /> : <Navigate to="/" replace />}
           />
           <Route
             path="/profile"
-            element={<ProfilePage me={me} tokenName={tokenName} tokenIcon={tokenIcon} chorePlural={chorePlural} />}
+            element={<ProfilesArea me={me} family={family} tokenName={tokenName} tokenIcon={tokenIcon} chorePlural={chorePlural} />}
           />
           <Route
             path="/profile/:id"
-            element={<ProfilePage me={me} tokenName={tokenName} tokenIcon={tokenIcon} chorePlural={chorePlural} />}
+            element={<ProfilesArea me={me} family={family} tokenName={tokenName} tokenIcon={tokenIcon} chorePlural={chorePlural} />}
           />
           <Route
             path="/my-settings"
@@ -370,7 +380,7 @@ export default function App() {
           <Route path="/dashboard" element={<Navigate to="/" replace />} />
           <Route path="/agenda" element={<Navigate to="/?view=agenda" replace />} />
           <Route path="/rules" element={householdOn ? <Navigate to="/household#rules" replace /> : <Navigate to="/" replace />} />
-          <Route path="/awards" element={storeRouteOn ? <Navigate to="/store?tab=awards" replace /> : <Navigate to="/" replace />} />
+          <Route path="/awards" element={<Navigate to="/profile?tab=awards" replace />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>

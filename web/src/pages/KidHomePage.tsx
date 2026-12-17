@@ -26,8 +26,8 @@ export default function KidHomePage({
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         {storeOn && <ShortcutCard to="/store?tab=prizes" icon="🎁" label="Store" hint="Spend your tokens" />}
-        {miniGamesOn && <ShortcutCard to="/store?tab=games" icon="🎮" label="Play" hint="Games you can buy" />}
-        {learningGamesOn && <ShortcutCard to="/store?tab=learning" icon="📚" label="Learn" hint="Quiz + recess break" />}
+        {miniGamesOn && <ShortcutCard to="/play?tab=games" icon="🎮" label="Play" hint="Games you can buy" />}
+        {learningGamesOn && <ShortcutCard to="/play?tab=learning" icon="📚" label="Learn" hint="Quiz + recess break" />}
       </div>
     </div>
   );

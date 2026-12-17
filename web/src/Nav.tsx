@@ -48,9 +48,9 @@ export default function Nav({
     }).catch(() => undefined);
   }, []);
   const choresOn = familyFeatureEnabled(family, 'chores');
-  // Store and Awards share one page (StorePage.tsx) - show the link if
-  // either is on; which tab StorePage lands on is its own call.
-  const storeOn = familyFeatureEnabled(family, 'store') || familyFeatureEnabled(family, 'awards');
+  const storeOn = familyFeatureEnabled(family, 'store');
+  // Games and Learning: one "Play" destination, shown if either is on.
+  const playOn = familyFeatureEnabled(family, 'miniGames') || familyFeatureEnabled(family, 'learningGames');
   const householdOn = familyFeatureEnabled(family, 'household');
 
   // #9 - presence status. Re-fetched whenever `me.id` changes, which covers
@@ -258,6 +258,7 @@ export default function Nav({
       <NavLink to="/" end className={cls} onClick={() => setMenuOpen(false)}>Calendar</NavLink>
       {choresOn && <NavLink to="/chores" className={cls} onClick={() => setMenuOpen(false)}>{chorePlural}</NavLink>}
       {storeOn && <NavLink to="/store" className={cls} onClick={() => setMenuOpen(false)}>Store</NavLink>}
+      {playOn && <NavLink to="/play" className={cls} onClick={() => setMenuOpen(false)}>Play</NavLink>}
       {householdOn && <NavLink to="/household" className={cls} onClick={() => setMenuOpen(false)}>Household</NavLink>}
       <NavLink to="/profile" className={cls} onClick={() => setMenuOpen(false)}>Profiles</NavLink>
       {isAdult && <NavLink to="/settings" className={cls} onClick={() => setMenuOpen(false)}>Family Settings</NavLink>}
@@ -292,6 +293,11 @@ export default function Nav({
       {storeOn && (
         <NavLink to="/store" className={tabCls}>
           <LucideIcon name="shopping-bag" slot="nav.store" size={24} />Store
+        </NavLink>
+      )}
+      {playOn && (
+        <NavLink to="/play" className={tabCls}>
+          <LucideIcon name="gamepad-2" slot="nav.play" size={24} />Play
         </NavLink>
       )}
       <NavLink to="/profile" className={tabCls}>

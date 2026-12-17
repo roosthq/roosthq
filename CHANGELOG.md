@@ -25,6 +25,10 @@ All notable changes to Roost HQ. Releases are git tags (`v0.1.0`); the default
   and a freeze that came with an award is removed by removing the award.
 
 ### Changed
+- Store is prizes only now. Games and Learning moved to a new **Play** item in the main menu (two
+  tabs), and Awards moved to a tab on **Profiles** (People | Awards). Kid View keeps its Store, Play
+  and Learn buttons. Old `/store?tab=games`, `learning` and `awards` links, and notifications that
+  point at them, still land in the right place.
 - The chores list is now collapsible by person. Your own list (and your Today group) starts open,
   everyone else's is closed with a count and a "waiting" badge. If none of the groups are yours,
   they all start open.

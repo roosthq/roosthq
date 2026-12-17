@@ -31,6 +31,7 @@ export function isValidIconSet(set: unknown): set is IconSetName {
 export const ICON_SLOT_IDS: string[] = [
   'nav.calendar',
   'nav.chores',
+  'nav.play',
   'nav.store',
   'nav.profiles',
   'role.owner',

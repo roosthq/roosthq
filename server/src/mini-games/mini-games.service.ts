@@ -298,7 +298,7 @@ export class MiniGamesService {
       },
     });
     await this.notifications.create(familyId, dto.userId, 'MINI_GAME_GRANTED', `${actor.displayName} gave you "${game.name}" to play!`, {
-      link: '/store?tab=games',
+      link: '/play?tab=games',
       refId: grant.id,
     });
     this.displayEvents.publish(familyId, { type: 'tokens' });

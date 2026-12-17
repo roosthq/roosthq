@@ -9,9 +9,6 @@ import Modal from '../Modal';
 import CollapsibleSection from '../CollapsibleSection';
 import LucideIcon from '../LucideIcon';
 import { formatDate } from '../dateFormat';
-import AwardsPage from './AwardsPage';
-import MiniGamesTab from './MiniGamesTab';
-import LearningGamesTab from './LearningGamesTab';
 import { celebrate } from '../celebrate';
 import { usePaginatedList } from '../usePaginatedList';
 
@@ -29,78 +26,26 @@ export default function StorePage({
   tokenName,
   tokenIcon,
   tokenValueUsd,
-  hideTabSwitcher = false,
 }: {
   me: Me;
   tokenName: string;
   tokenIcon: string;
   tokenValueUsd: number;
-  // Kid View picks the tab via its own bottom nav (Store/Play/Learn are
-  // separate destinations there) - this page's own Prizes/Games/Learning
-  // switcher would just be a second, redundant way to do the same thing.
-  hideTabSwitcher?: boolean;
 }) {
   const isAdult = me.role === 'OWNER' || me.role === 'FAMILY_MANAGER' || me.role === 'ADULT';
   // Owner/family manager manage every household, same "sees everything"
   // tier used server-side (prizes.service.ts) and elsewhere (ChoresService).
   // A plain adult only sees/assigns within their own location(s).
   const isTopManager = me.role === 'OWNER' || me.role === 'FAMILY_MANAGER';
-  // Awards folded in as a second, adult-only tab (nav reorg, 2026-08) - same
-  // reward-catalog-CRUD-plus-grant-flow mental model as Prizes, just a lower-
-  // frequency one, so it doesn't need its own top-level nav slot. Kids never
-  // see the tab bar at all; they only ever had Prizes.
+  // Store is prizes only now. Games and Learning live on /play, Awards on
+  // /profile?tab=awards (old /store?tab= links are redirected in App/KidApp).
   const [params, setParams] = useSearchParams();
-  const initialTab = params.get('tab');
-  const [tab, setTab] = useState<'prizes' | 'awards' | 'games' | 'learning'>(
-    (isAdult && initialTab === 'awards'
-      ? 'awards'
-      : initialTab === 'games'
-        ? 'games'
-        : initialTab === 'learning'
-          ? 'learning'
-          : 'prizes') as 'prizes' | 'awards' | 'games' | 'learning',
-  );
-  function selectTab(next: 'prizes' | 'awards' | 'games' | 'learning') {
-    setTab(next);
-    setParams(next === 'prizes' ? {} : { tab: next }, { replace: true });
-  }
-  // `tab` above only reads the URL once, at mount - fine as long as the
-  // in-page switcher (selectTab, which sets both together) is the only way
-  // to change it. Kid View's bottom nav breaks that assumption: it's a
-  // plain Link between /store?tab=prizes, ?tab=games, ?tab=learning on the
-  // SAME route, so the component never remounts and that initial read never
-  // re-runs - the URL changes but the page keeps showing the old tab. Keep
-  // `tab` synced to whatever the URL actually says, from any navigation.
-  useEffect(() => {
-    const urlTab = params.get('tab');
-    setTab(isAdult && urlTab === 'awards' ? 'awards' : urlTab === 'games' ? 'games' : urlTab === 'learning' ? 'learning' : 'prizes');
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [params.get('tab')]);
   const { alert, confirm } = useDialog();
-  // Store (prizes) and Awards are independent top-level features that happen
-  // to share this one page/route (nav reorg, 2026-08 predates the feature-
-  // toggle tree) - each tab only shows if its own feature is on, and the
-  // default tab shifts to whichever one actually is if the other's off.
   const [family, setFamily] = useState<FamilySettings | null>(null);
   useEffect(() => {
     api.familySettings().then(setFamily).catch(() => undefined);
   }, []);
   const storeOn = familyFeatureEnabled(family, 'store');
-  const awardsOn = familyFeatureEnabled(family, 'awards');
-  const miniGamesOn = familyFeatureEnabled(family, 'miniGames');
-  const learningGamesOn = familyFeatureEnabled(family, 'learningGames');
-  // Fallback order when the current tab's feature is off: prizes -> awards
-  // (adult-only) -> games -> learning -> whatever tab we started on (nothing
-  // else was on either, so just leave it - the "off" message renders instead).
-  const firstAvailableTab = () => (storeOn ? 'prizes' : isAdult && awardsOn ? 'awards' : miniGamesOn ? 'games' : learningGamesOn ? 'learning' : tab);
-  useEffect(() => {
-    if (!family) return;
-    if (tab === 'prizes' && !storeOn) selectTab(firstAvailableTab());
-    else if (tab === 'awards' && (!isAdult || !awardsOn)) selectTab(firstAvailableTab());
-    else if (tab === 'games' && !miniGamesOn) selectTab(firstAvailableTab());
-    else if (tab === 'learning' && !learningGamesOn) selectTab(firstAvailableTab());
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [family, storeOn, awardsOn, miniGamesOn, learningGamesOn]);
   const [prizes, setPrizes] = useState<StorePrize[]>([]);
   const [balance, setBalance] = useState(0);
   const [history, setHistory] = useState<Redemption[]>([]);
@@ -401,7 +346,7 @@ export default function StorePage({
               + Request a prize
             </button>
           )}
-          {isAdult && tab === 'prizes' && (
+          {isAdult && (
             <button
               onClick={() => {
                 setEditing(null);
@@ -415,54 +360,7 @@ export default function StorePage({
         </div>
       </div>
 
-      {!hideTabSwitcher && (storeOn ? 1 : 0) + (isAdult && awardsOn ? 1 : 0) + (miniGamesOn ? 1 : 0) + (learningGamesOn ? 1 : 0) > 1 && (
-        <div className="mt-3 flex rounded border p-0.5 text-sm" style={{ width: 'fit-content' }}>
-          {storeOn && (
-            <button
-              onClick={() => selectTab('prizes')}
-              className={`rounded px-4 py-1.5 ${tab === 'prizes' ? 'bg-slate-800 text-white' : 'hover:bg-slate-50'}`}
-            >
-              Prizes
-            </button>
-          )}
-          {isAdult && awardsOn && (
-            <button
-              onClick={() => selectTab('awards')}
-              className={`rounded px-4 py-1.5 ${tab === 'awards' ? 'bg-slate-800 text-white' : 'hover:bg-slate-50'}`}
-            >
-              Awards
-            </button>
-          )}
-          {miniGamesOn && (
-            <button
-              onClick={() => selectTab('games')}
-              className={`rounded px-4 py-1.5 ${tab === 'games' ? 'bg-slate-800 text-white' : 'hover:bg-slate-50'}`}
-            >
-              Games
-            </button>
-          )}
-          {learningGamesOn && (
-            <button
-              onClick={() => selectTab('learning')}
-              className={`rounded px-4 py-1.5 ${tab === 'learning' ? 'bg-slate-800 text-white' : 'hover:bg-slate-50'}`}
-            >
-              Learning
-            </button>
-          )}
-        </div>
-      )}
-
-      {tab === 'games' && miniGamesOn ? (
-        <div className="mt-4">
-          <MiniGamesTab isAdult={isAdult} members={members} tokenIcon={tokenIcon} />
-        </div>
-      ) : tab === 'learning' && learningGamesOn ? (
-        <LearningGamesTab isAdult={isAdult} members={members} tokenIcon={tokenIcon} myUserId={me.id} />
-      ) : tab === 'awards' && isAdult && awardsOn ? (
-        <div className="mt-4">
-          <AwardsPage tokenName={tokenName} tokenIcon={tokenIcon} />
-        </div>
-      ) : !storeOn ? (
+      {!storeOn ? (
         <p className="mt-4 text-sm text-slate-500">
           The store is turned off for this family.{isAdult ? ' Enable it under Family Settings → Features.' : ''}
         </p>

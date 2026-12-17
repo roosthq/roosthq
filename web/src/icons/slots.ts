@@ -18,6 +18,7 @@ export const ICON_SLOTS: IconSlot[] = [
   // Navigation
   { id: 'nav.calendar', label: 'Nav: Calendar tab', defaultKey: 'calendar', category: 'Navigation' },
   { id: 'nav.chores', label: 'Nav: Chores tab', defaultKey: 'check-square', category: 'Navigation' },
+  { id: 'nav.play', label: 'Nav: Play tab', defaultKey: 'gamepad-2', category: 'Navigation' },
   { id: 'nav.store', label: 'Nav: Store tab', defaultKey: 'shopping-bag', category: 'Navigation' },
   { id: 'nav.profiles', label: 'Nav: Profiles tab', defaultKey: 'user', category: 'Navigation' },
 
