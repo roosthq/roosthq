@@ -5,6 +5,18 @@ All notable changes to Roost HQ. Releases are git tags (`v0.1.0`); the default
 
 ## Unreleased
 
+### Changed
+- New **Owner Settings** page (owner only) for everything that applies to the whole install:
+  families, app updates, the shared Holidays calendar, the Learning question bank, and the
+  default icon set. It replaces the owner-only "Instance" tab in Family Settings, which is now
+  only about the one family. Old `?tab=instance` links forward to the new page.
+- Settings screens rebuilt around collapsible groups on every level, each nesting level on a
+  clearly different background so a group no longer blends into the box holding it. Phones get
+  a one-row tab bar and 48px tap targets. Each display is one group with "What it shows",
+  "Look", "Sound, bedtime and keyboard" and "Screensaver" inside it; every person on the
+  Family tab, every feature on the Features tab and every icon category is collapsible too.
+  Locations moved from its own tab into the Family tab.
+
 ### Added
 - Photo screensaver. Owners and family managers can upload photos into albums
   (Settings > Displays > Screensaver photos) and set each display to play them as a

@@ -5,6 +5,7 @@ import { useDialog } from './Dialog';
 import { formatDate } from './dateFormat';
 import LucideIcon from './LucideIcon';
 import PasswordInput from './PasswordInput';
+import Collapsible from './Collapsible';
 
 // Adults, family managers, and the owner can invite people and manage PINs;
 // only the owner/family manager can change roles or remove members, and only
@@ -231,12 +232,12 @@ export default function MembersManager({ me }: { me: Me }) {
 
   return (
     <>
-      <div className="panel">
-        <h3 className="text-base font-semibold tracking-tight">Add people</h3>
-        <p className="mt-1 text-sm text-slate-500">Email someone an invite, generate a link to share yourself, or add a local account directly - no invite needed.</p>
+      <Collapsible title="Add people" hint="Invite by email or link, or add someone directly">
+        <p className="mb-3 text-sm text-slate-500">Email someone an invite, generate a link to share yourself, or add a local account directly - no invite needed.</p>
+      <div className="space-y-3">
 
       {/* Invite */}
-      <div className="mt-3 card-nested rounded-lg p-3">
+      <Collapsible title="Invite by email or link" defaultOpen>
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <span className="font-medium">Invite someone as</span>
           <select
@@ -328,10 +329,10 @@ export default function MembersManager({ me }: { me: Me }) {
               ))}
           </ul>
         )}
-      </div>
+      </Collapsible>
 
       {/* Add directly - no invite link, no Google needed */}
-      <div className="mt-3 card-nested rounded-lg p-3">
+      <Collapsible title="Add directly" hint="No email or invite needed">
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <span className="font-medium">Or add someone directly as</span>
           <select
@@ -377,8 +378,9 @@ export default function MembersManager({ me }: { me: Me }) {
           </button>
         </div>
         {addError && <p className="mt-1 text-xs text-red-500">{addError}</p>}
+      </Collapsible>
       </div>
-      </div>
+      </Collapsible>
 
       {/* One card per person: name + role header, then labeled settings in a
           grid that stacks on a phone and goes two-up once there's room, then
@@ -388,39 +390,46 @@ export default function MembersManager({ me }: { me: Me }) {
           app (Starter packs, Locations, Holidays, ...) - member cards used
           to be their own separate card-tinted treatment, which just read as
           a mismatched, different-colored block next to everything else. */}
-      <div className="panel mt-4">
-        <h3 className="text-base font-semibold tracking-tight">People</h3>
-        <ul className="mt-3 space-y-3 text-sm">
+      <Collapsible title="People" badge={members.length} defaultOpen>
+        <ul className="space-y-3 text-sm">
         {members.map((m) => (
-          <li key={m.id} className="card-nested rounded-lg p-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="font-medium">{m.displayName}</span>
-              {m.role === 'OWNER' ? (
-                <span className="text-xs text-slate-400">
-                  <LucideIcon name={ROLE_ICON.OWNER} slot={ROLE_SLOT.OWNER} size={12} /> {ROLE_LABEL.OWNER}
-                </span>
-              ) : isFamilyManager ? (
-                <span className="flex items-center gap-1 text-xs">
-                  <LucideIcon name={ROLE_ICON[m.role]} slot={ROLE_SLOT[m.role]} size={12} />
-                  <select
-                    value={m.role}
-                    onChange={(e) => changeRole(m, e.target.value as 'FAMILY_MANAGER' | 'ADULT' | 'KID')}
-                    className="rounded border px-2 py-1 text-xs"
-                  >
-                    <option value="FAMILY_MANAGER">Family Manager</option>
-                    <option value="ADULT">Adult</option>
-                    <option value="KID">Kid</option>
-                  </select>
-                </span>
-              ) : (
-                <span className="text-xs text-slate-400">
-                  <LucideIcon name={ROLE_ICON[m.role]} slot={ROLE_SLOT[m.role]} size={12} /> {ROLE_LABEL[m.role] ?? m.role}
-                </span>
-              )}
-              {m.role !== 'KID' && !m.hasPin && <span className="text-xs text-amber-600">needs a PIN for kiosk</span>}
-            </div>
+          <li key={m.id}>
+            {/* One collapsible per person: name + role (+ the PIN nag) in the
+                header so a six-person family is a short list, not six screens
+                of controls. The role dropdown moved into the body - an
+                interactive control can't live inside the toggle button. */}
+            <Collapsible
+              title={m.displayName}
+              hint={
+                <>
+                  {ROLE_LABEL[m.role] ?? m.role}
+                  {m.role !== 'KID' && !m.hasPin && <span className="text-amber-600"> · needs a PIN for kiosk</span>}
+                </>
+              }
+            >
+            <div className="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2">
+              <div>
+                <div className="text-xs font-medium text-slate-500">Role</div>
+                {m.role !== 'OWNER' && isFamilyManager ? (
+                  <span className="mt-1 flex items-center gap-1 text-xs">
+                    <LucideIcon name={ROLE_ICON[m.role]} slot={ROLE_SLOT[m.role]} size={12} />
+                    <select
+                      value={m.role}
+                      onChange={(e) => changeRole(m, e.target.value as 'FAMILY_MANAGER' | 'ADULT' | 'KID')}
+                      className="rounded border px-2 py-1 text-xs"
+                    >
+                      <option value="FAMILY_MANAGER">Family Manager</option>
+                      <option value="ADULT">Adult</option>
+                      <option value="KID">Kid</option>
+                    </select>
+                  </span>
+                ) : (
+                  <span className="mt-1 block text-xs text-slate-400">
+                    <LucideIcon name={ROLE_ICON[m.role]} slot={ROLE_SLOT[m.role]} size={12} /> {ROLE_LABEL[m.role] ?? m.role}
+                  </span>
+                )}
+              </div>
 
-            <div className="mt-3 grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2">
               <div>
                 <div className="text-xs font-medium text-slate-500">Kiosk PIN</div>
                 <div className="mt-1 flex items-center gap-2">
@@ -552,11 +561,12 @@ export default function MembersManager({ me }: { me: Me }) {
                 )}
               </div>
             )}
+            </Collapsible>
           </li>
         ))}
         {members.length === 0 && <li className="text-slate-400">No members yet.</li>}
         </ul>
-      </div>
+      </Collapsible>
 
       {pinFor && (
         <div className="fixed inset-0 flex items-center justify-center bg-black/40 p-4">

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import Collapsible from './Collapsible';
 import {
   api,
   screensaverPhotoUrl,
@@ -419,9 +420,8 @@ export function ScreensaverLook({ settings: s, onPatch }: { settings: Screensave
   const chosen = new Set(s.albumIds);
 
   return (
-    <details className="mt-3 rounded-lg border p-3">
-      <summary className="cursor-pointer text-sm font-medium">Look: photos, background, and where the clock sits</summary>
-      <div className="mt-4 space-y-5">
+    <div className="space-y-3">
+      <div className="space-y-5">
         <Row label="What the screensaver shows">
           <div className="flex flex-wrap gap-2">
             {(
@@ -442,7 +442,8 @@ export function ScreensaverLook({ settings: s, onPatch }: { settings: Screensave
         </Row>
 
         {s.mode === 'photos' && (
-          <>
+          <Collapsible title="Photos and playback" hint="Albums, order, timing, transition" defaultOpen>
+            <div className="space-y-5">
             <Row label="Albums to play" help="Leave all unchecked to play every album.">
               {lib && lib.albums.length > 0 ? (
                 <div className="flex flex-wrap gap-3">
@@ -519,10 +520,12 @@ export function ScreensaverLook({ settings: s, onPatch }: { settings: Screensave
             <Row label="Darken the photo" help="Keeps the clock readable on bright pictures.">
               <DimSlider value={s.dim} onCommit={(n) => set({ dim: n })} />
             </Row>
-          </>
+            </div>
+          </Collapsible>
         )}
 
-        <Row label="Background" help={s.mode === 'photos' ? 'Shown before the first photo loads, and whenever there are no photos to play.' : undefined}>
+        <Collapsible title="Background" hint={s.background.type === 'black' ? 'Black' : s.background.type === 'color' ? 'A solid color' : 'A picture'}>
+        <Row label="Style" help={s.mode === 'photos' ? 'Shown before the first photo loads, and whenever there are no photos to play.' : undefined}>
           <div className="flex flex-wrap items-center gap-3">
             <select
               value={s.background.type}
@@ -562,8 +565,10 @@ export function ScreensaverLook({ settings: s, onPatch }: { settings: Screensave
               <p className="mt-2 text-sm text-slate-400">No background pictures yet. Add one under "Background pictures" in "Screensaver photos" below.</p>
             ))}
         </Row>
+        </Collapsible>
 
-        <Row label="Clock, weather and today list">
+        <Collapsible title="Clock, weather and today list" hint="Where they sit and which ones show">
+        <Row label="Position">
           <div className="flex flex-wrap gap-2">
             {POSITIONS.map((p) => (
               <button
@@ -590,11 +595,12 @@ export function ScreensaverLook({ settings: s, onPatch }: { settings: Screensave
             ))}
           </div>
         </Row>
+        </Collapsible>
 
         <p className="text-xs text-slate-400">
           To see it on the kiosk, tap the screensaver button in its header. The screensaver only turns on by itself once you set the idle minutes above.
         </p>
       </div>
-    </details>
+    </div>
   );
 }

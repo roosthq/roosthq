@@ -1060,6 +1060,147 @@ select option {
   position: relative;
 }
 
+/* Collapsible settings groups (Collapsible.tsx). Each nesting level steps to
+   a clearly different surface so a group never blends into the box around
+   it: level 0 = the raised panel tier, level 1 = the page background tone
+   (reads as an inset well inside level 0), level 2 = the raised tier again.
+   A stronger-than-hairline border and a 48px header make the tap target
+   and the edge obvious on a phone. */
+.cx {
+  --cx-bg: var(--surface-gradient);
+  background: var(--cx-bg);
+  border: 1px solid color-mix(in srgb, var(--border) 62%, var(--text) 38%);
+  border-radius: 14px;
+  box-shadow: var(--shadow-md);
+}
+.cx .cx {
+  --cx-bg: var(--bg);
+  border-radius: 12px;
+  box-shadow: none;
+}
+.cx .cx .cx {
+  --cx-bg: var(--surface-raised);
+}
+.cx-heading {
+  margin: 0;
+}
+.cx-headrow {
+  display: flex;
+  align-items: stretch;
+}
+.cx-headrow > .cx-head {
+  flex: 1;
+  min-width: 0;
+}
+.cx-action {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  padding-right: 14px;
+}
+.cx-head-static {
+  cursor: default;
+}
+.cx-head-static:hover {
+  background: transparent;
+}
+.cx-hint-clamp {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.cx-head {
+  display: flex;
+  width: 100%;
+  min-height: 52px;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-radius: inherit;
+  cursor: pointer;
+  color: var(--text);
+}
+.cx .cx .cx-head {
+  min-height: 46px;
+  padding: 8px 12px;
+}
+.cx-head:hover {
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+}
+.cx-head:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.cx-title {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+}
+.cx-title-text {
+  font-size: 1rem;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  overflow-wrap: anywhere;
+}
+.cx .cx .cx-title-text {
+  font-size: 0.9375rem;
+}
+.cx-hint {
+  font-size: 0.8125rem;
+  line-height: 1.25;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+.cx-badge {
+  flex-shrink: 0;
+  border-radius: 999px;
+  padding: 1px 9px;
+  font-size: 0.75rem;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--text);
+}
+.cx-chevron {
+  flex-shrink: 0;
+  color: var(--text-2);
+  transition: transform 0.18s ease;
+}
+.cx-open > .cx-heading .cx-chevron {
+  transform: rotate(180deg);
+}
+.cx-body {
+  padding: 4px 14px 16px;
+}
+.cx-open > .cx-body {
+  border-top: 1px solid var(--border);
+  padding-top: 14px;
+}
+.cx .cx .cx-body {
+  padding: 4px 12px 14px;
+}
+@media (max-width: 640px) {
+  /* Edge-to-edge-ish on phones: less side padding inside the groups, so the
+     controls get the width instead of the gutters. */
+  .cx-body {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+  .cx .cx .cx-body {
+    padding-left: 10px;
+    padding-right: 10px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cx-chevron {
+    transition: none;
+  }
+}
+
 /* Hairline light-catch along the top-left edge of every raised card - a thin
    gradient ring, not a visible stripe, using mask-composite to punch out
    everything but a 1px border. Shared across all three card tiers so it's

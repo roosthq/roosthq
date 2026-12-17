@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Navigate, useSearchParams } from 'react-router-dom';
 import {
   api,
   downloadFamilyExport,
@@ -14,162 +14,146 @@ import {
 import { CalendarFilterDropdown } from './CalendarPage';
 import MembersManager from '../MembersManager';
 import DisplayAccess from '../DisplayAccess';
-import OwnerFamiliesPanel from '../OwnerFamiliesPanel';
-import HolidaysPanel from '../HolidaysPanel';
-import LearningQuestionsPanel from '../LearningQuestionsPanel';
-import UpdatesPanel from '../UpdatesPanel';
 import FeaturesTab from './FeaturesTab';
 import IconsTab from './IconsTab';
 import { useDialog } from '../Dialog';
+import Collapsible, { SettingsSection } from '../Collapsible';
 import { ScreensaverLibraryManager, ScreensaverLook } from '../ScreensaverSettings';
 import { resizeImageFile } from '../Prize';
 
-type TabId = 'features' | 'family' | 'calendars' | 'locations' | 'displays' | 'icons' | 'instance';
+type TabId = 'features' | 'family' | 'calendars' | 'displays' | 'icons';
 
 const TAB_LABELS: Record<TabId, string> = {
   features: 'Features',
   family: 'Family',
   calendars: 'Calendars',
-  locations: 'Locations',
   displays: 'Displays',
   icons: 'Icons',
-  instance: 'Instance',
 };
 
-// One tab rail instead of three different reveal patterns (a plain stacked
-// list, an ad hoc "This family / Instance-wide" mode switch, and a nested
-// border-top afterthought for Display access) - same route, same
-// components underneath, no gate changes: which tabs exist is exactly the
-// same isFamilyManager/isAdult/isOwner logic this page already had, just
-// deciding tab membership instead of Section visibility.
+// Old ?tab= values that still show up in bookmarks and older links:
+// Locations moved into Family; the owner-only Instance tab moved out to its
+// own page (/owner, handled below).
+const TAB_ALIASES: Record<string, TabId> = { locations: 'family' };
+
+// One tab rail instead of three different reveal patterns. Which tabs exist
+// is exactly the isFamilyManager/isAdult logic this page always had. The
+// instance-wide, owner-only pieces (families, holidays, updates, the shared
+// question bank, platform icon defaults) live on Owner Settings now - this
+// page is only ever about ONE family.
 export default function SettingsPage({ me }: { me: Me }) {
   const isOwner = me.role === 'OWNER';
   const isFamilyManager = isOwner || me.role === 'FAMILY_MANAGER';
-  // Route itself (App.tsx) already gates /settings to isAdult - "people" and
-  // "locations" tabs below need nothing tighter than that.
+  // Route itself (App.tsx) already gates /settings to isAdult - the "family"
+  // tab (people, locations) needs nothing tighter than that.
 
   const tabs: TabId[] = [
     ...(isFamilyManager ? (['features'] as TabId[]) : []),
     'family',
     ...(isFamilyManager ? (['calendars'] as TabId[]) : []),
-    'locations',
     ...(isFamilyManager ? (['displays'] as TabId[]) : []),
     ...(isFamilyManager ? (['icons'] as TabId[]) : []),
-    ...(isOwner ? (['instance'] as TabId[]) : []),
   ];
-  // ?tab= for direct links (e.g. straight to "Instance -> App updates"
-  // instead of "go to Settings, then click around") - invalid/inaccessible
-  // values (a plain adult following an owner's ?tab=instance link, say)
-  // fall through the existing tabs.includes() guard below same as any other
-  // stale/bad tab value already did.
+  // ?tab= for direct links - invalid/inaccessible values fall through the
+  // tabs.includes() guard below same as any other stale tab value.
   const [params, setParams] = useSearchParams();
-  const [tab, setTab] = useState<TabId>((params.get('tab') as TabId) || tabs[0]);
+  const rawTab = params.get('tab') ?? '';
+  const [tab, setTab] = useState<TabId>(((TAB_ALIASES[rawTab] ?? rawTab) as TabId) || tabs[0]);
   const activeTab = tabs.includes(tab) ? tab : tabs[0];
   function selectTab(t: TabId) {
     setTab(t);
     setParams(t === tabs[0] ? {} : { tab: t }, { replace: true });
   }
 
+  if (rawTab === 'instance' && isOwner) return <Navigate to="/owner" replace />;
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <h2 className="text-lg font-semibold">Family Settings</h2>
 
-      <div className="no-print flex flex-wrap gap-1 border-b pb-2">
+      {/* Pills, not a wrapped text row: each is a real 44px tap target and
+          five fit one line on a phone. overflow-x-auto is the safety net for
+          a big text-size setting. */}
+      <div className="no-print flex gap-1 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="tablist" aria-label="Family settings">
         {tabs.map((t) => (
           <button
             key={t}
+            role="tab"
+            aria-selected={activeTab === t}
             onClick={() => selectTab(t)}
-            className={`rounded px-3 py-1.5 text-sm ${activeTab === t ? 'bg-slate-800 text-white' : 'text-slate-600 hover:bg-slate-100'}`}
+            className={`min-h-11 flex-1 shrink-0 rounded-full px-2 py-2 text-xs font-medium sm:flex-none sm:px-4 sm:text-sm ${activeTab === t ? 'bg-slate-800 text-white' : 'text-slate-600 hover:bg-slate-100'}`}
           >
             {TAB_LABELS[t]}
           </button>
         ))}
       </div>
 
-      <div className="space-y-6">
+      <div className="space-y-4">
         {activeTab === 'features' && <FeaturesTab />}
         {activeTab === 'family' && (
           <>
             <MembersManager me={me} />
+            <SettingsSection
+              id="locations"
+              title="Locations"
+              hint="For split households"
+              help="Group people so calendars and displays can be scoped per house."
+            >
+              <LocationsSetting />
+            </SettingsSection>
             {isFamilyManager && (
-              <Section
+              <SettingsSection
                 title="Your data"
+                hint="Download everything as one file"
                 help="Download everything your family has entered (people, chores, tokens, prizes, awards, rules, calendars, household lists) as one JSON file. Passwords, PINs and sign-in tokens are never included."
               >
                 <ExportDataButton />
-              </Section>
+              </SettingsSection>
             )}
           </>
         )}
         {activeTab === 'calendars' && (
           <>
-            <Section
+            <SettingsSection
               title="Calendar colors"
+              hint="The color everyone sees for each calendar"
               help="The default color everyone sees for a calendar (Google or local), unless they've picked their own in My Account."
+              defaultOpen
             >
               <CalendarColorsSetting />
-            </Section>
-            <Section
+            </SettingsSection>
+            <SettingsSection
               title="Calendars by location"
-              help="Which locations see each shared Google calendar - leave a calendar with no locations checked to show it to the whole family. Displays (Family Settings > Displays) follow this automatically unless one's been given its own specific calendar list."
+              hint="Which house sees which Google calendar"
+              help="Which locations see each shared Google calendar - leave a calendar with no locations checked to show it to the whole family. Displays follow this automatically unless one's been given its own specific calendar list."
             >
               <CalendarLocationsSetting />
-            </Section>
-            <Section
+            </SettingsSection>
+            <SettingsSection
               title="Local calendars"
-              help="Calendars that live in the app - no Google account needed. Give one a location to scope it to a household. Set a local calendar's color above, alongside every other calendar's."
+              hint="Calendars that live in the app, no Google needed"
+              help="Give one a location to scope it to a household. Set a local calendar's color under Calendar colors, alongside every other calendar's."
             >
               <LocalCalendarsSetting />
-            </Section>
+            </SettingsSection>
           </>
-        )}
-        {activeTab === 'locations' && (
-          <Section title="Locations" help="For split households - group people so calendars and displays can be scoped per house.">
-            <LocationsSetting />
-          </Section>
         )}
         {activeTab === 'displays' && (
           <>
-            <Section title="Displays">
-              <DisplaysManager />
-            </Section>
-            <Section
+            <DisplaysManager />
+            <SettingsSection
               title="Screensaver photos"
-              help="Photos a display can play as a slideshow when it goes idle. Each display chooses its albums, order and timing under its own settings above."
+              hint="The photo library every display can play from"
+              help="Photos a display can play as a slideshow when it goes idle. Each display chooses its albums, order and timing under its own Screensaver group above."
             >
               <ScreensaverLibraryManager />
-            </Section>
-            <Section title="Kiosk links" help="Mint or revoke the bearer-token links a physical kiosk actually opens.">
+            </SettingsSection>
+            <SettingsSection title="Kiosk links" hint="Mint or revoke the links a wall screen opens" help="Mint or revoke the bearer-token links a physical kiosk actually opens.">
               <DisplayAccess />
-            </Section>
+            </SettingsSection>
           </>
         )}
-        {activeTab === 'icons' && <IconsTab isOwner={isOwner} />}
-        {activeTab === 'instance' && (
-          <>
-            <Section
-              title="Families"
-              help="Instance-wide: create families, move members between them, invite someone directly into one, or ghost as any account."
-            >
-              <OwnerFamiliesPanel />
-            </Section>
-            <Section
-              title="Holidays"
-              help="Instance-wide: the global 'Holidays' calendar every family can add to their own list. Only you can edit it."
-            >
-              <HolidaysPanel />
-            </Section>
-            <Section title="App updates" help="Check for, install, or roll back a Roost HQ update - owner only.">
-              <UpdatesPanel />
-            </Section>
-            <Section
-              title="Learning question bank"
-              help="Instance-wide: the shared question bank behind Learning games, every family plays from it. Add your own or edit what's there."
-            >
-              <LearningQuestionsPanel />
-            </Section>
-          </>
-        )}
+        {activeTab === 'icons' && <IconsTab scope="family" />}
       </div>
     </div>
   );
@@ -199,16 +183,6 @@ function ExportDataButton() {
       </button>
       {error && <p className="text-xs text-red-500">{error}</p>}
     </div>
-  );
-}
-
-function Section({ title, help, children }: { title: string; help?: string; children: ReactNode }) {
-  return (
-    <section className="panel">
-      <h3 className="text-base font-semibold tracking-tight">{title}</h3>
-      {help && <p className="mt-1 text-sm text-slate-500">{help}</p>}
-      <div className="mt-4">{children}</div>
-    </section>
   );
 }
 
@@ -594,16 +568,23 @@ function CalendarLocationsSetting() {
   );
 }
 
+// Not wrapped in a Section: each display is its own top-level collapsible
+// (the Displays tab IS the displays), with "Add a display" as a small panel
+// above them. Keeping the display at nesting level 0 means its groups are
+// level 1 and the screensaver's sub-groups level 2 - every level a visibly
+// different surface (see .cx in index.css).
 function DisplaysManager() {
   const { confirm } = useDialog();
   const [displays, setDisplays] = useState<DisplayConfig[]>([]);
   const [locations, setLocations] = useState<FamilyLocation[]>([]);
   const [newName, setNewName] = useState('');
+  const [loaded, setLoaded] = useState(false);
 
   const refresh = useCallback(async () => {
     const [d, l] = await Promise.all([api.listDisplays(), api.locations()]);
     setDisplays(d);
     setLocations(l);
+    setLoaded(true);
   }, []);
   useEffect(() => {
     refresh();
@@ -629,33 +610,36 @@ function DisplaysManager() {
   }
 
   return (
-    <div className="space-y-4">
-      <p className="text-sm text-slate-500">
-        Create a display layout per kiosk (e.g. one per house). Each shows its own calendars, features, and theme.
-        Give a display a location to limit it to the people (and calendars they share) assigned to that location.
-      </p>
-      <Field label="Add a display">
-        <div className="flex flex-wrap gap-2">
-          <input
-            value={newName}
-            onChange={(e) => setNewName(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && create()}
-            placeholder="e.g. Kitchen"
-            className="min-w-0 flex-1 rounded border px-3 py-1.5 text-sm sm:max-w-xs"
-          />
-          <button onClick={create} className="rounded bg-slate-800 px-3 py-1.5 text-sm text-white hover:bg-slate-700">
-            Add
-          </button>
-        </div>
-      </Field>
+    <>
+      <section className="panel">
+        <Field label="Add a display" help="One per kiosk, e.g. one per house. Each has its own calendars, features and look.">
+          <div className="flex flex-wrap gap-2">
+            <input
+              value={newName}
+              onChange={(e) => setNewName(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && create()}
+              placeholder="e.g. Kitchen"
+              className="min-w-0 flex-1 rounded border px-3 py-1.5 text-sm sm:max-w-xs"
+            />
+            <button onClick={create} className="rounded bg-slate-800 px-3 py-1.5 text-sm text-white hover:bg-slate-700">
+              Add
+            </button>
+          </div>
+        </Field>
+      </section>
 
-      <ul className="space-y-4">
-        {displays.map((d) => (
-          <DisplayRow key={d.id} display={d} locations={locations} onPatch={(body) => patch(d.id, body)} onDelete={() => del(d.id)} />
-        ))}
-        {displays.length === 0 && <li className="text-sm text-slate-400">No displays yet - add one above.</li>}
-      </ul>
-    </div>
+      {displays.map((d) => (
+        <DisplayRow
+          key={d.id}
+          display={d}
+          locations={locations}
+          startOpen={displays.length === 1}
+          onPatch={(body) => patch(d.id, body)}
+          onDelete={() => del(d.id)}
+        />
+      ))}
+      {loaded && displays.length === 0 && <p className="px-1 text-sm text-slate-400">No displays yet - add one above.</p>}
+    </>
   );
 }
 
@@ -674,11 +658,13 @@ const FEATURES: Array<{ id: string; label: string }> = [
 function DisplayRow({
   display: d,
   locations,
+  startOpen,
   onPatch,
   onDelete,
 }: {
   display: DisplayConfig;
   locations: FamilyLocation[];
+  startOpen: boolean;
   onPatch: (body: DisplayPatch) => Promise<void>;
   onDelete: () => void;
 }) {
@@ -702,217 +688,215 @@ function DisplayRow({
   const inherited = d.calendarIds === null;
   const cals = new Set(inherited ? calendars.map((c) => c.id) : d.calendarIds);
   const feats = new Set(d.enabledFeatures);
+  const locationName = locations.find((l) => l.id === d.locationId)?.name ?? 'Whole family';
+  const screensaverHint =
+    d.screensaverMinutes > 0
+      ? `After ${d.screensaverMinutes} min idle: ${d.screensaver.mode === 'photos' ? 'photo slideshow' : 'clock'}`
+      : 'Off';
 
   return (
-    <li className="card-nested rounded-lg p-4">
-      {/* Name input on its own row, not squeezed between two buttons - on a
-          phone the input was left with barely enough room to show 3
-          characters of its own value ("She" of "Shea Kitchen"). */}
-      <input
-        defaultValue={d.name}
-        onBlur={(e) => e.target.value !== d.name && onPatch({ name: e.target.value })}
-        className="w-full rounded border px-3 py-1.5 text-sm font-medium"
-      />
-      <div className="mt-2 flex flex-wrap items-center gap-2">
-        <button onClick={onReload} className="shrink-0 rounded border px-2 py-1 text-xs hover:bg-slate-50" title="Reload any kiosk currently showing this display">
-          {reloaded ? '✓ Sent' : '🔄 Reload kiosk'}
-        </button>
-        <button onClick={onDelete} className="btn-delete shrink-0 rounded px-2 py-0.5 text-xs">
-          Delete
-        </button>
-      </div>
-
-      <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <Field label="Location">
-          <select
-            value={d.locationId ?? ''}
-            onChange={(e) => onPatch({ locationId: e.target.value || null })}
-            className="w-full rounded border px-2 py-1.5 text-sm"
-          >
-            <option value="">All family members</option>
-            {locations.map((l) => (
-              <option key={l.id} value={l.id}>
-                {l.name}
-              </option>
-            ))}
-          </select>
+    <Collapsible
+      title={d.name}
+      hint={`${locationName} · ${d.theme === 'dark' ? 'Dark' : 'Light'} · ${feats.size} feature${feats.size === 1 ? '' : 's'}`}
+      defaultOpen={startOpen}
+    >
+      <div className="space-y-3">
+        {/* Name on its own row, not squeezed between buttons - on a phone the
+            input was left with barely enough room to show 3 characters of its
+            own value. */}
+        <Field label="Name">
+          <input
+            defaultValue={d.name}
+            onBlur={(e) => e.target.value.trim() && e.target.value !== d.name && onPatch({ name: e.target.value.trim() })}
+            className="w-full rounded border px-3 py-1.5 text-sm font-medium"
+          />
         </Field>
+        <div className="flex flex-wrap items-center gap-2">
+          <button onClick={onReload} className="shrink-0 rounded border px-3 py-1.5 text-xs hover:bg-slate-50" title="Reload any kiosk currently showing this display">
+            {reloaded ? '✓ Sent' : '🔄 Reload kiosk'}
+          </button>
+          <button onClick={onDelete} className="btn-delete ml-auto shrink-0 rounded px-3 py-1.5 text-xs">
+            Delete display
+          </button>
+        </div>
 
-        <Field label="Calendars shown">
-          {/* "Automatic" (calendarIds: null) inherits whatever's shared to
-              this display's location (Family Settings > Calendars, §16) -
-              no more separately re-picking calendars here every time
-              sharing changes elsewhere. Switching to "Choose specific"
-              snapshots the current inherited set as the starting point,
-              so turning it on never blanks the display. */}
-          <label className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={inherited}
-              onChange={(e) =>
-                onPatch({ calendarIds: e.target.checked ? null : [...cals] })
-              }
-            />
-            Automatic (match what's shared to this location)
-          </label>
-          {inherited ? (
-            <p className="mt-1.5 text-xs text-slate-400">
-              {calendars.length ? calendars.map((c) => c.name).join(', ') : 'Nothing shared to this location yet.'}
-            </p>
-          ) : (
-            <div className="mt-1.5">
-              <CalendarFilterDropdown
-                options={calendars}
-                visible={cals}
-                onChange={(next) => onPatch({ calendarIds: [...next] })}
-                label="Calendars"
-              />
-              {calendars.length === 0 && (
-                <p className="mt-1 text-xs text-slate-400">
-                  {d.locationId ? 'No calendars shared to this location.' : 'Add calendars first.'}
+        <Collapsible title="What it shows" hint="Location, calendars, features, weather">
+          <div className="space-y-4">
+            <Field label="Location" help="Limits this display to the people, and calendars, at one house.">
+              <select
+                value={d.locationId ?? ''}
+                onChange={(e) => onPatch({ locationId: e.target.value || null })}
+                className="w-full rounded border px-2 py-1.5 text-sm"
+              >
+                <option value="">All family members</option>
+                {locations.map((l) => (
+                  <option key={l.id} value={l.id}>
+                    {l.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+
+            <Field label="Calendars shown">
+              {/* "Automatic" (calendarIds: null) inherits whatever's shared to
+                  this display's location (Family Settings > Calendars, §16) -
+                  no more separately re-picking calendars here every time
+                  sharing changes elsewhere. Switching to "Choose specific"
+                  snapshots the current inherited set as the starting point,
+                  so turning it on never blanks the display. */}
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={inherited} onChange={(e) => onPatch({ calendarIds: e.target.checked ? null : [...cals] })} />
+                Automatic (match what's shared to this location)
+              </label>
+              {inherited ? (
+                <p className="mt-1.5 text-xs text-slate-400">
+                  {calendars.length ? calendars.map((c) => c.name).join(', ') : 'Nothing shared to this location yet.'}
                 </p>
-              )}
-            </div>
-          )}
-        </Field>
-
-        <Field label="Theme">
-          <select value={d.theme} onChange={(e) => onPatch({ theme: e.target.value })} className="w-full rounded border px-2 py-1.5 text-sm">
-            <option value="light">Light</option>
-            <option value="dark">Dark</option>
-          </select>
-        </Field>
-
-        <Field label="Default color theme" help="Shown whenever nobody's signed in - a signed-in person's own color still takes over.">
-          <select
-            value={d.colorTheme}
-            onChange={(e) => onPatch({ colorTheme: e.target.value })}
-            className="w-full rounded border px-2 py-1.5 text-sm"
-          >
-            {COLOR_THEMES.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.label}
-              </option>
-            ))}
-          </select>
-        </Field>
-
-        <Field label="Text size">
-          <select
-            value={d.fontSize}
-            onChange={(e) => onPatch({ fontSize: e.target.value as DisplayConfig['fontSize'] })}
-            className="w-full rounded border px-2 py-1.5 text-sm"
-          >
-            <option value="sm">Small</option>
-            <option value="md">Normal</option>
-            <option value="lg">Large</option>
-            <option value="xl">Extra large</option>
-          </select>
-        </Field>
-
-        <Field label="Sound effects" help="Celebration chime when someone completes a chore on this display.">
-          <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={d.soundEffects} onChange={(e) => onPatch({ soundEffects: e.target.checked })} />
-            Play sounds
-          </label>
-        </Field>
-
-        <Field label="Bedtime mode" help="Kiosk dims to a good-night screen inside this window. Leave blank to disable.">
-          <div className="flex flex-wrap items-center gap-2 text-sm">
-            <input
-              type="time"
-              value={d.bedtimeStart ?? ''}
-              onChange={(e) => onPatch({ bedtimeStart: e.target.value || null })}
-              className="rounded border px-2 py-1.5 text-sm"
-            />
-            <span className="text-slate-400">to</span>
-            <input
-              type="time"
-              value={d.bedtimeEnd ?? ''}
-              onChange={(e) => onPatch({ bedtimeEnd: e.target.value || null })}
-              className="rounded border px-2 py-1.5 text-sm"
-            />
-          </div>
-        </Field>
-
-        <div className="sm:col-span-2">
-          <Field label="Features">
-            <div className="flex flex-wrap gap-3">
-              {FEATURES.map((f) => (
-                <label key={f.id} className="flex items-center gap-1.5 text-sm">
-                  <input
-                    type="checkbox"
-                    checked={feats.has(f.id)}
-                    onChange={(e) => {
-                      const n = new Set(feats);
-                      if (e.target.checked) n.add(f.id);
-                      else n.delete(f.id);
-                      onPatch({ enabledFeatures: [...n] });
-                    }}
+              ) : (
+                <div className="mt-1.5">
+                  <CalendarFilterDropdown
+                    options={calendars}
+                    visible={cals}
+                    onChange={(next) => onPatch({ calendarIds: [...next] })}
+                    label="Calendars"
                   />
-                  {f.label}
-                </label>
-              ))}
-            </div>
-          </Field>
-        </div>
+                  {calendars.length === 0 && (
+                    <p className="mt-1 text-xs text-slate-400">{d.locationId ? 'No calendars shared to this location.' : 'Add calendars first.'}</p>
+                  )}
+                </div>
+              )}
+            </Field>
 
-        <div className="sm:col-span-2">
-          <Field label="Touch keyboard">
-            <label className="flex items-center gap-1.5 text-sm">
-              <input
-                type="checkbox"
-                checked={d.onScreenKeyboard}
-                onChange={(e) => onPatch({ onScreenKeyboard: e.target.checked })}
-              />
-              Pop up an on-screen keyboard when a text field is tapped
-            </label>
-            <p className="mt-1 text-xs text-slate-400">
-              Turn this on for a touchscreen kiosk with no keyboard attached; leave it off if one's plugged in.
-            </p>
-          </Field>
-        </div>
+            <Field label="Features">
+              <div className="grid grid-cols-2 gap-x-3 gap-y-2.5 sm:grid-cols-3">
+                {FEATURES.map((f) => (
+                  <label key={f.id} className="flex items-center gap-1.5 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={feats.has(f.id)}
+                      onChange={(e) => {
+                        const n = new Set(feats);
+                        if (e.target.checked) n.add(f.id);
+                        else n.delete(f.id);
+                        onPatch({ enabledFeatures: [...n] });
+                      }}
+                    />
+                    {f.label}
+                  </label>
+                ))}
+              </div>
+            </Field>
 
-        <div className="sm:col-span-2">
-          <Field label="Screensaver">
-            {/* flex-wrap so this reads as one wrapping sentence on a phone -
-                without it, each span still wrapped its OWN text internally
-                while staying its own unwrapped flex item next to the
-                input, which chopped the sentence into three independently
-                broken columns instead of wrapping as a whole. */}
-            <div className="flex flex-wrap items-center gap-2 text-sm">
-              <span className="text-slate-500">Show a full-screen clock after</span>
+            <Field label="Weather" help="Shown by the date, and on the screensaver. Leave blank to hide weather on this display.">
               <input
-                type="number"
-                min={0}
-                defaultValue={d.screensaverMinutes}
+                defaultValue={d.weatherLocation ?? ''}
+                placeholder="e.g. Phoenix, AZ"
                 onBlur={(e) => {
-                  const n = Math.max(0, Math.floor(Number(e.target.value) || 0));
-                  if (n !== d.screensaverMinutes) onPatch({ screensaverMinutes: n });
+                  const v = e.target.value.trim();
+                  if (v !== (d.weatherLocation ?? '')) onPatch({ weatherLocation: v || null });
                 }}
-                className="w-20 rounded border px-2 py-1"
+                className="w-full max-w-xs rounded border px-3 py-1.5 text-sm"
               />
-              <span className="text-slate-500">idle minutes (0 = never) - tap anywhere to wake it</span>
-            </div>
-          </Field>
-          <ScreensaverLook settings={d.screensaver} onPatch={onPatch} />
-        </div>
+            </Field>
+          </div>
+        </Collapsible>
 
-        <div className="sm:col-span-2">
-          <Field label="Weather (shown by the date, and on the screensaver)">
-            <input
-              defaultValue={d.weatherLocation ?? ''}
-              placeholder="e.g. Phoenix, AZ"
-              onBlur={(e) => {
-                const v = e.target.value.trim();
-                if (v !== (d.weatherLocation ?? '')) onPatch({ weatherLocation: v || null });
-              }}
-              className="w-full max-w-xs rounded border px-3 py-1.5 text-sm"
-            />
-            <p className="mt-1 text-xs text-slate-400">Leave blank to hide weather entirely on this display.</p>
-          </Field>
-        </div>
+        <Collapsible title="Look" hint="Light or dark, color theme, text size">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Field label="Theme">
+              <select value={d.theme} onChange={(e) => onPatch({ theme: e.target.value })} className="w-full rounded border px-2 py-1.5 text-sm">
+                <option value="light">Light</option>
+                <option value="dark">Dark</option>
+              </select>
+            </Field>
+            <Field label="Text size">
+              <select
+                value={d.fontSize}
+                onChange={(e) => onPatch({ fontSize: e.target.value as DisplayConfig['fontSize'] })}
+                className="w-full rounded border px-2 py-1.5 text-sm"
+              >
+                <option value="sm">Small</option>
+                <option value="md">Normal</option>
+                <option value="lg">Large</option>
+                <option value="xl">Extra large</option>
+              </select>
+            </Field>
+            <div className="sm:col-span-2">
+              <Field label="Default color theme" help="Shown whenever nobody's signed in - a signed-in person's own color still takes over.">
+                <select
+                  value={d.colorTheme}
+                  onChange={(e) => onPatch({ colorTheme: e.target.value })}
+                  className="w-full rounded border px-2 py-1.5 text-sm sm:max-w-xs"
+                >
+                  {COLOR_THEMES.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.label}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            </div>
+          </div>
+        </Collapsible>
+
+        <Collapsible title="Sound, bedtime and keyboard" hint="Chime, good-night screen, on-screen keyboard">
+          <div className="space-y-4">
+            <Field label="Sound effects" help="Celebration chime when someone completes a chore on this display.">
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={d.soundEffects} onChange={(e) => onPatch({ soundEffects: e.target.checked })} />
+                Play sounds
+              </label>
+            </Field>
+
+            <Field label="Bedtime mode" help="Kiosk dims to a good-night screen inside this window. Leave blank to disable.">
+              <div className="flex flex-wrap items-center gap-2 text-sm">
+                <input
+                  type="time"
+                  value={d.bedtimeStart ?? ''}
+                  onChange={(e) => onPatch({ bedtimeStart: e.target.value || null })}
+                  className="rounded border px-2 py-1.5 text-sm"
+                />
+                <span className="text-slate-400">to</span>
+                <input
+                  type="time"
+                  value={d.bedtimeEnd ?? ''}
+                  onChange={(e) => onPatch({ bedtimeEnd: e.target.value || null })}
+                  className="rounded border px-2 py-1.5 text-sm"
+                />
+              </div>
+            </Field>
+
+            <Field label="Touch keyboard" help="Turn this on for a touchscreen kiosk with no keyboard attached; leave it off if one's plugged in.">
+              <label className="flex items-center gap-1.5 text-sm">
+                <input type="checkbox" checked={d.onScreenKeyboard} onChange={(e) => onPatch({ onScreenKeyboard: e.target.checked })} />
+                Pop up an on-screen keyboard when a text field is tapped
+              </label>
+            </Field>
+          </div>
+        </Collapsible>
+
+        <Collapsible title="Screensaver" hint={screensaverHint}>
+          <div className="space-y-4">
+            <Field label="Start the screensaver after">
+              {/* flex-wrap so this reads as one wrapping sentence on a phone. */}
+              <div className="flex flex-wrap items-center gap-2 text-sm">
+                <input
+                  type="number"
+                  min={0}
+                  defaultValue={d.screensaverMinutes}
+                  onBlur={(e) => {
+                    const n = Math.max(0, Math.floor(Number(e.target.value) || 0));
+                    if (n !== d.screensaverMinutes) onPatch({ screensaverMinutes: n });
+                  }}
+                  className="w-20 rounded border px-2 py-1"
+                />
+                <span className="text-slate-500">idle minutes (0 = never). Tap anywhere to wake it.</span>
+              </div>
+            </Field>
+            <ScreensaverLook settings={d.screensaver} onPatch={onPatch} />
+          </div>
+        </Collapsible>
       </div>
-    </li>
+    </Collapsible>
   );
 }

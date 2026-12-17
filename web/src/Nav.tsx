@@ -261,6 +261,7 @@ export default function Nav({
       {householdOn && <NavLink to="/household" className={cls} onClick={() => setMenuOpen(false)}>Household</NavLink>}
       <NavLink to="/profile" className={cls} onClick={() => setMenuOpen(false)}>Profiles</NavLink>
       {isAdult && <NavLink to="/settings" className={cls} onClick={() => setMenuOpen(false)}>Family Settings</NavLink>}
+      {me.role === 'OWNER' && <NavLink to="/owner" className={cls} onClick={() => setMenuOpen(false)}>Owner Settings</NavLink>}
     </>
   );
 

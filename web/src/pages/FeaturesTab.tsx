@@ -5,6 +5,7 @@ import IconPicker from '../IconPicker';
 import { useDialog } from '../Dialog';
 import { BUILTIN_SOUNDS, SOUND_SLOTS, playBuiltinSound, playCustomSound } from '../sounds';
 import TokenScalePanel from '../TokenScalePanel';
+import Collapsible, { SettingsSection } from '../Collapsible';
 
 const input = 'w-full rounded border px-3 py-1.5 text-sm';
 
@@ -69,30 +70,26 @@ function FeatureCard({
   const hasSlideContent = !!node.children?.length || node.id === 'tokens' || node.id === 'chores';
 
   return (
-    <div className="panel">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0 flex-1">
-          <h3 className="text-base font-semibold tracking-tight">{node.label}</h3>
-          <p className="mt-0.5 text-sm text-slate-500">{node.help}</p>
-          {blockedBy && <p className="mt-1 text-xs font-medium text-amber-600">Needs {blockedBy} on first.</p>}
-        </div>
-        <Switch checked={isOn} disabled={!!blockedBy} onChange={(v) => onToggle(node.id, v)} label={node.label} />
+    // A collapsible per module: the switch lives in the header (outside the
+    // toggle button, so tapping it never also opens the card), the settings
+    // inside only exist while the feature is on - same rule the old slide-
+    // down region had, minus a screen of wall-to-wall text per module.
+    <Collapsible
+      title={node.label}
+      hint={blockedBy ? <span className="font-medium text-amber-600">Needs {blockedBy} on first.</span> : node.help}
+      hintClamp={!blockedBy && hasSlideContent && isOn}
+      locked={!hasSlideContent || !isOn}
+      action={<Switch checked={isOn} disabled={!!blockedBy} onChange={(v) => onToggle(node.id, v)} label={node.label} />}
+    >
+      <div className="space-y-3">
+        <p className="text-sm text-slate-500">{node.help}</p>
+        {node.id === 'tokens' && <TokenFields family={family} onSaved={onFamilyChanged} />}
+        {node.id === 'chores' && <ChoreWordField family={family} onSaved={onFamilyChanged} />}
+        {node.children?.map((child) => (
+          <SubFeatureRow key={child.id} node={child} disabled={disabled} onToggle={onToggle} family={family} onFamilyChanged={onFamilyChanged} />
+        ))}
       </div>
-
-      {hasSlideContent && (
-        <div className="grid transition-[grid-template-rows] duration-200 ease-out motion-reduce:transition-none" style={{ gridTemplateRows: isOn ? '1fr' : '0fr' }}>
-          <div className="overflow-hidden">
-            <div className="mt-3 space-y-3 border-t pt-3">
-              {node.id === 'tokens' && <TokenFields family={family} onSaved={onFamilyChanged} />}
-              {node.id === 'chores' && <ChoreWordField family={family} onSaved={onFamilyChanged} />}
-              {node.children?.map((child) => (
-                <SubFeatureRow key={child.id} node={child} disabled={disabled} onToggle={onToggle} family={family} onFamilyChanged={onFamilyChanged} />
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
+    </Collapsible>
   );
 }
 
@@ -376,11 +373,8 @@ function SoundsPanel({ family, onFamilyChanged }: { family: FamilySettings; onFa
   }
 
   return (
-    <div className="panel">
-      <h3 className="text-base font-semibold tracking-tight">🔊 Sounds</h3>
-      <p className="mt-0.5 text-sm text-slate-500">Which sound plays for which moment - family-wide, same set for everyone.</p>
-
-      <div className="mt-3 space-y-2">
+    <SettingsSection title="🔊 Sounds" hint="Which sound plays for which moment" help="Family-wide, same set for everyone.">
+      <div className="space-y-2">
         {SOUND_SLOTS.map((slot) => {
           const value = valueFor(slot.id);
           return (
@@ -446,6 +440,6 @@ function SoundsPanel({ family, onFamilyChanged }: { family: FamilySettings; onFa
           </label>
         </div>
       </div>
-    </div>
+    </SettingsSection>
   );
 }

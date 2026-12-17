@@ -5,7 +5,7 @@ import { useDialog } from './Dialog';
 
 // Instance-owner: every family, every member - reaches OwnerFamiliesPanel's
 // same ghost() call, just one click away from anywhere instead of a trip to
-// Settings -> Instance. Any other adult (family_manager/adult): their OWN
+// Owner Settings. Any other adult (family_manager/adult): their OWN
 // family's kids only, via the narrower ghostChild() - "hand me your phone"
 // so a kid can complete a chore etc. without their own login.
 export default function GhostQuickSwitcher({

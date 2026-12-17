@@ -5,6 +5,7 @@ import IconGridPicker from '../icons/IconGridPicker';
 import { ICON_SLOTS, type IconSlot } from '../icons/slots';
 import type { IconSetName } from '../icons/catalog';
 import Modal from '../Modal';
+import Collapsible from '../Collapsible';
 import { refreshIconSettings } from '../icons/settingsStore';
 
 const CATEGORY_ORDER = ['Navigation', 'Roles', 'Badges', 'Chores', 'Kiosk', 'Household', 'Search', 'Store', 'Notifications', 'Reward games'];
@@ -74,11 +75,10 @@ function SlotRow({
 // exact same resolve chain LucideIcon reads at render time (family -> app ->
 // the slot's own hardcoded default), so a change is visible everywhere that
 // position appears, app+kiosk both, immediately.
-export default function IconsTab({ isOwner }: { isOwner: boolean }) {
+export default function IconsTab({ scope }: { scope: 'family' | 'platform' }) {
   const [data, setData] = useState<IconSettingsResponse | null>(null);
   const [query, setQuery] = useState('');
   const [busySlot, setBusySlot] = useState<string | null>(null);
-  const [scope, setScope] = useState<'family' | 'platform'>('family');
 
   const refresh = () => api.iconSettings().then(setData).catch(() => undefined);
   useEffect(() => {
@@ -119,52 +119,40 @@ export default function IconsTab({ isOwner }: { isOwner: boolean }) {
 
   return (
     <div className="space-y-4">
-      <p className="text-sm text-slate-500">
-        Pick any icon - any style - for each of these. Not just a different look for the same icon: the Calendar tab can be a smiley face if you want
-        it to be. Changes apply everywhere that spot shows up, app and kiosk both, right away.
-      </p>
-      {isOwner && (
-        <div className="flex gap-1 border-b pb-2 text-sm">
-          <button onClick={() => setScope('family')} className={`rounded px-3 py-1 ${scope === 'family' ? 'bg-slate-800 text-white' : 'hover:bg-slate-100'}`}>
-            This family
-          </button>
-          <button
-            onClick={() => setScope('platform')}
-            className={`rounded px-3 py-1 ${scope === 'platform' ? 'bg-slate-800 text-white' : 'hover:bg-slate-100'}`}
-          >
-            Platform default
-          </button>
-        </div>
-      )}
-      {scope === 'platform' && (
-        <p className="text-xs text-slate-400">Sets the default every family inherits unless they've picked their own here under "This family".</p>
-      )}
-      <input
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-        placeholder="Search positions (Calendar, Announcements, Stats...)"
-        className="w-full rounded border px-3 py-2 text-sm sm:max-w-xs"
-      />
-      <div className="space-y-5">
-        {categories.map((cat) => (
-          <div key={cat}>
-            <h4 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-slate-400">{cat}</h4>
-            <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-              {byCategory.get(cat)!.map((slot) => (
-                <SlotRow
-                  key={slot.id}
-                  slot={slot}
-                  pick={overrides?.[slot.id]}
-                  onPick={(pick) => setSlot(slot.id, pick)}
-                  onReset={() => setSlot(slot.id, null)}
-                  busy={busySlot === slot.id}
-                />
-              ))}
-            </div>
+      <section className="panel space-y-3">
+        <p className="text-sm text-slate-500">
+          Pick any icon - any style - for each of these. Not just a different look for the same icon: the Calendar tab can be a smiley face if you want
+          it to be. Changes apply everywhere that spot shows up, app and kiosk both, right away.
+        </p>
+        {scope === 'platform' && (
+          <p className="text-sm text-slate-500">
+            These are the defaults every family inherits. A family can still pick its own under Family Settings &gt; Icons.
+          </p>
+        )}
+        <input
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Search positions (Calendar, Announcements, Stats...)"
+          className="w-full rounded border px-3 py-2 text-sm sm:max-w-xs"
+        />
+      </section>
+      {categories.map((cat) => (
+        <Collapsible key={cat + (q ? '-search' : '')} title={cat} badge={byCategory.get(cat)!.length} defaultOpen={!!q}>
+          <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+            {byCategory.get(cat)!.map((slot) => (
+              <SlotRow
+                key={slot.id}
+                slot={slot}
+                pick={overrides?.[slot.id]}
+                onPick={(pick) => setSlot(slot.id, pick)}
+                onReset={() => setSlot(slot.id, null)}
+                busy={busySlot === slot.id}
+              />
+            ))}
           </div>
-        ))}
-        {filtered.length === 0 && <p className="text-sm text-slate-400">No positions match "{query}".</p>}
-      </div>
+        </Collapsible>
+      ))}
+      {filtered.length === 0 && <p className="text-sm text-slate-400">No positions match "{query}".</p>}
     </div>
   );
 }

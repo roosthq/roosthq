@@ -20,6 +20,7 @@ import StorePage from './pages/StorePage';
 import ProfilePage from './pages/ProfilePage';
 import MySettingsPage from './pages/MySettingsPage';
 import SettingsPage from './pages/SettingsPage';
+import OwnerSettingsPage from './pages/OwnerSettingsPage';
 import NotificationsPage from './pages/NotificationsPage';
 import HouseholdPage from './pages/HouseholdPage';
 import SearchPage from './pages/SearchPage';
@@ -361,6 +362,7 @@ export default function App() {
           <Route path="/search" element={<SearchPage />} />
           <Route path="/household" element={householdOn ? <HouseholdPage me={me} /> : <Navigate to="/" replace />} />
           <Route path="/settings" element={isAdult ? <SettingsPage me={me} /> : <Navigate to="/" replace />} />
+          <Route path="/owner" element={me.role === 'OWNER' ? <OwnerSettingsPage /> : <Navigate to="/" replace />} />
           {/* Nav reorg (2026-08): Dashboard, Agenda, Rules, and Awards folded
               into Calendar/Household/Store respectively - these keep old
               bookmarks, PWA shortcuts, notification links, and search-result

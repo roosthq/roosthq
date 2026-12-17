@@ -1657,7 +1657,7 @@ history, newest last:
   alongside every other family sound slot, editable from Settings > Features
   the same way chore/token sounds are - not a Learning-specific system.
 - **Owner-only question bank admin UI** - `web/src/LearningQuestionsPanel.tsx`,
-  mounted in Settings > Instance. Full CRUD over `EduQuestion` (filter by
+  mounted in Owner Settings (was Settings > Instance). Full CRUD over `EduQuestion` (filter by
   subject/grade/type/search, tap to edit, MC or text-input editor with
   live emoji-stripping). Gated to `Role.OWNER` specifically, same pattern as
   `HolidaysService.assertOwner`. `EduQuestion` is a **global** bank, not
@@ -1729,7 +1729,7 @@ Driven by an audit of the live bank (4,633 questions): ~630 duplicate rows (SOCI
 - Den UI shows progress toward each unmet monster and a Hunt button (with its pay level) on grades below the kid's own; the kiosk Den opens hunts too.
 
 ### 19.z Custom question media (2026-10-25)
-- The owner question bank (Settings > Instance > Learning question bank) can now add and edit **pictures, sounds and picture answers** on any question, new or existing. Type is chosen per question (multiple choice / picture choice / written); a question picture and a sound are optional on every type; picture choice takes 2 to 4 pictures (A to D) and the correct one is ticked.
+- The owner question bank (Owner Settings > Learning question bank) can now add and edit **pictures, sounds and picture answers** on any question, new or existing. Type is chosen per question (multiple choice / picture choice / written); a question picture and a sound are optional on every type; picture choice takes 2 to 4 pictures (A to D) and the correct one is ticked.
 - **Constrained by design.** There is ONE picture shape, 800 x 600 (4:3), for question pictures and picture answers, and one sound format, 44.1 kHz mono 16-bit WAV, 0.3 to 15 s. The in-browser editor crops/zooms the picture inside the exact box (safe-area guide, "fill" or "show whole picture") and exports WebP; sounds are trimmed, mixed to mono, resampled, faded and level-normalized to WAV. The server re-reads the real bytes (magic bytes, header dimensions, WAV fmt chunk) and rejects anything else (`media-validate.ts`), so a custom file cannot break a layout. The kid-facing picture is a fixed 4:3 box (`QuestionPhoto`), matching the 4:3 answer grid.
 - **Storage.** `EduMedia` table (LONGBLOB, backed up with the nightly dump, nothing extra to mount), served unauthenticated at `/api/learning/media/:id` (unguessable cuid; `<img>`/`<audio>` cannot send the kiosk token) with immutable caching and Range support (iOS audio needs it). `mediaJson` paths are either built-in (`learning/img/...`, `learning/audio/...`) or `api/learning/media/<id>`; the server validates every path (no traversal, no URLs) and that an upload belongs to this question. Replacing/removing media deletes the old upload; deleting a question cascades; unattached uploads older than 2 days are purged on the next upload.
 - **Guides/templates.** In-app "Picture & sound guide" plus downloadable templates in `web/public/learning/templates/` (question picture, picture answer with the letter-badge corner marked, and a sample sound in the exact stored format).
