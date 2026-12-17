@@ -152,7 +152,7 @@ export function PrizeCard({
   const meta = [prize.location ? `📍 ${prize.location.name}` : null, prize.createdByName ? `Added by ${prize.createdByName}` : null].filter(Boolean).join(' · ');
   return (
     <div className={`flex h-full flex-col overflow-hidden rounded-xl border bg-white ${dim ? 'opacity-80' : ''}`}>
-      <button type="button" onClick={onOpen} className="flex flex-1 flex-col text-left hover:bg-slate-50/60">
+      <button type="button" onClick={onOpen} className="flex flex-1 flex-col text-left hover:bg-slate-50">
         <PrizeImage src={prize.image} alt={prize.name} crop={prize.imageCrop} className="aspect-[16/9] w-full" />
         <div className="flex w-full flex-1 flex-col gap-1 p-2.5 sm:p-3">
           <p className="line-clamp-2 min-h-[2.5em] break-words text-sm font-semibold leading-tight sm:text-base sm:leading-tight" title={prize.name}>
