@@ -18,6 +18,11 @@ All notable changes to Roost HQ. Releases are git tags (`v0.1.0`); the default
   Locations moved from its own tab into the Family tab.
 
 ### Added
+- Evening "mark your chores" reminder (off by default; turn it on in Settings, Features, Chores, and
+  pick a time). Once a day, if chores are still open, each person gets a notification listing
+  theirs, adults get one summary of who has what left, and kiosks show a banner with a chime.
+  Nothing is sent when everything is marked, and people who are away or at the other house are
+  skipped. "Show a test on the kiosks" previews the banner without notifying anyone.
 - The kiosk calendar no longer plays the month slide animation when you page months (measured on a
   Pi 4: about 30% less raster work, half the paint work).
 - Scrolling a profile on the kiosk is smooth on a Pi 4. The scrolling list now gets its own

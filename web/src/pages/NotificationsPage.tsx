@@ -16,6 +16,8 @@ const TYPE_ICON: Record<string, string> = {
   CHORE_MISSED: 'alert-triangle',
   CHORE_EXCUSED: 'moon',
   CHORE_DUE_SOON: 'alarm-clock',
+  CHORE_REMINDER: 'alarm-clock',
+  CHORE_DIGEST: 'clipboard-list',
   STREAK_BONUS: 'flame',
   REDEMPTION_REQUESTED: 'gift',
   REDEMPTION_FULFILLED: 'check-circle',

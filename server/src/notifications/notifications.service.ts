@@ -20,7 +20,7 @@ const ALL_CHANNELS: NotifyChannel[] = ['inapp', 'push', 'email'];
 export const KID_SCOPED_TYPES: NotificationType[] = ['CHORE_PENDING', 'PRIZE_SUGGESTED', 'REDEMPTION_REQUESTED', 'GAME_PRIZE_WON', 'CHORE_EXCUSED'];
 // Other notifyAdults()/notifyFamily() types an adult can still mute/redirect,
 // just without a kid dimension - no single subject to key off of.
-export const GLOBAL_ADULT_TYPES: NotificationType[] = ['CALENDAR_EVENT_ADDED', 'CALENDAR_EVENT_REMINDER', 'MEMBER_JOINED', 'STREAK_BONUS'];
+export const GLOBAL_ADULT_TYPES: NotificationType[] = ['CALENDAR_EVENT_ADDED', 'CALENDAR_EVENT_REMINDER', 'MEMBER_JOINED', 'STREAK_BONUS', 'CHORE_DIGEST'];
 
 export interface NotifyPrefs {
   kid?: Record<string, Partial<Record<NotificationType, NotifyChannel[]>>>;

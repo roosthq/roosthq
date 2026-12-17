@@ -32,6 +32,7 @@ const KioskTestPanel = lazyBoundary(() => import('./KioskTestPanel'));
 import { setTokensBadgeEnabled, formatTokenAmount } from './TokenBadge';
 import { setSoundAssignments, type SoundAssignment } from './sounds';
 import KioskVolume from './KioskVolume';
+import ChoreReminderBanner, { type ChoreReminderItem } from './ChoreReminderBanner';
 import KioskTokenBar from './KioskTokenBar';
 import ChoresPanel from './ChoresPanel';
 const PrizesPanel = lazyBoundary(() => import('./PrizesPanel'));
@@ -123,6 +124,8 @@ export default function Display() {
   // `members` itself right below.
   const [pickerBalances, setPickerBalances] = useState<Balance[]>([]);
   const [active, setActive] = useState<UnlockResult | null>(null);
+  // Evening "mark your chores" banner, raised by the server's chore-reminder event.
+  const [reminder, setReminder] = useState<ChoreReminderItem[] | null>(null);
   const [levelUpTo, setLevelUpTo] = useState<number | null>(null);
   // Keyed on the token string (not `active`) so this stays referentially stable
   // across re-renders instead of feeding ChoresPanel a new client every time.
@@ -544,7 +547,7 @@ export default function Display() {
       source.onopen = () => noteStream('connected');
       source.onmessage = (e) => {
         noteStreamMessage();
-        let payload: { type?: string; displayConfigId?: string | null } = {};
+        let payload: { type?: string; displayConfigId?: string | null; items?: ChoreReminderItem[] } = {};
         try {
           payload = JSON.parse(e.data) ?? {};
         } catch {
@@ -563,6 +566,10 @@ export default function Display() {
         if (type === 'ping') {
           // Pure keep-alive (see DisplayEventsService.stream) - nothing to do,
           // its only job is to keep this connection from going idle.
+          return;
+        }
+        if (type === 'chore-reminder') {
+          if (Array.isArray(payload.items) && payload.items.length > 0) setReminder(payload.items);
           return;
         }
         if (type === 'calendar') dirty.calendar = true;
@@ -1636,6 +1643,15 @@ export default function Display() {
           tokenIcon={tokenIcon}
           paused={screensaverOn}
           refreshSignal={dataRefreshSignal}
+        />
+      )}
+      {reminder && (
+        <ChoreReminderBanner
+          items={reminder}
+          activeUserId={active?.user.id ?? null}
+          locationId={config.locationId ?? null}
+          soundOn={config.soundEffects !== false}
+          onDismiss={() => setReminder(null)}
         />
       )}
       {screensaverOn && <Screensaver weather={weather} config={config} onDismiss={() => setScreensaverOn(false)} />}

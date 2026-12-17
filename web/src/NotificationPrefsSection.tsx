@@ -18,6 +18,7 @@ const TYPE_LABEL: Record<string, string> = {
   CALENDAR_EVENT_REMINDER: 'Calendar event reminder',
   MEMBER_JOINED: 'New family member joined',
   STREAK_BONUS: 'Weekly chore digest',
+  CHORE_DIGEST: 'Evening: chores not marked yet',
 };
 const TYPE_ICON: Record<string, string> = {
   CHORE_PENDING: 'hourglass',
@@ -29,6 +30,7 @@ const TYPE_ICON: Record<string, string> = {
   CALENDAR_EVENT_REMINDER: 'alarm-clock',
   MEMBER_JOINED: 'user-plus',
   STREAK_BONUS: 'flame',
+  CHORE_DIGEST: 'clipboard-list',
 };
 const CHANNELS: Array<{ id: NotifyChannel; label: string }> = [
   { id: 'inapp', label: 'In-app' },

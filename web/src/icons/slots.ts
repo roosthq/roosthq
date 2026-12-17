@@ -75,6 +75,8 @@ export const ICON_SLOTS: IconSlot[] = [
   { id: 'notif.CHORE_REJECTED', label: 'Notification: Chore rejected', defaultKey: 'emoji_21a9_fe0f', category: 'Notifications' },
   { id: 'notif.CHORE_MISSED', label: 'Notification: Chore missed', defaultKey: 'alert-triangle', category: 'Notifications' },
   { id: 'notif.CHORE_DUE_SOON', label: 'Notification: Chore due soon', defaultKey: 'alarm-clock', category: 'Notifications' },
+  { id: 'notif.CHORE_REMINDER', label: 'Notification: Chore reminder', defaultKey: 'alarm-clock', category: 'Notifications' },
+  { id: 'notif.CHORE_DIGEST', label: 'Notification: Evening chore summary', defaultKey: 'clipboard-list', category: 'Notifications' },
   { id: 'notif.STREAK_BONUS', label: 'Notification: Streak bonus', defaultKey: 'flame', category: 'Notifications' },
   { id: 'notif.REDEMPTION_REQUESTED', label: 'Notification: Redemption requested', defaultKey: 'gift', category: 'Notifications' },
   { id: 'notif.REDEMPTION_FULFILLED', label: 'Notification: Redemption fulfilled', defaultKey: 'check-circle', category: 'Notifications' },

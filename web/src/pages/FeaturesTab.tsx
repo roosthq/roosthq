@@ -85,6 +85,7 @@ function FeatureCard({
         <p className="text-sm text-slate-500">{node.help}</p>
         {node.id === 'tokens' && <TokenFields family={family} onSaved={onFamilyChanged} />}
         {node.id === 'chores' && <ChoreWordField family={family} onSaved={onFamilyChanged} />}
+        {node.id === 'chores' && <ChoreReminderField family={family} onSaved={onFamilyChanged} />}
         {node.children?.map((child) => (
           <SubFeatureRow key={child.id} node={child} disabled={disabled} onToggle={onToggle} family={family} onFamilyChanged={onFamilyChanged} />
         ))}
@@ -275,6 +276,72 @@ function ChoreWordField({ family, onSaved }: { family: FamilySettings; onSaved: 
         </button>
         {saved && <span className="text-sm text-green-600">Saved</span>}
       </div>
+    </div>
+  );
+}
+
+// Evening "mark your chores" reminder. Kids forget to tap chores done and the
+// deadline warnings land after bedtime, so this fires once a day at a time the
+// family picks: a notification to each person with chores still open, one
+// summary to the adults, and a banner plus chime on the kiosks.
+function ChoreReminderField({ family, onSaved }: { family: FamilySettings; onSaved: (f: FamilySettings) => void }) {
+  const [enabled, setEnabled] = useState(family.choreReminderEnabled);
+  const [time, setTime] = useState(family.choreReminderTime || '19:30');
+  const [saved, setSaved] = useState(false);
+  const [testMsg, setTestMsg] = useState('');
+  const [err, setErr] = useState('');
+
+  async function save() {
+    setErr('');
+    try {
+      const updated = await api.updateFamilySettings({ choreReminderEnabled: enabled, choreReminderTime: time });
+      onSaved(updated);
+      setSaved(true);
+      setTimeout(() => setSaved(false), 1500);
+    } catch (e) {
+      setErr((e as Error).message || 'Could not save');
+    }
+  }
+
+  async function test() {
+    setErr('');
+    setTestMsg('');
+    try {
+      const r = await api.testChoreReminder();
+      setTestMsg(r.sample ? 'Sent a sample banner to your kiosks. Nothing is open tonight, so it shows a test line.' : `Showing ${r.shown} open chore${r.shown === 1 ? '' : 's'} on your kiosks. Nobody was notified.`);
+    } catch (e) {
+      setErr((e as Error).message || 'Could not send the test');
+    }
+  }
+
+  return (
+    <div className="space-y-3 border-t pt-3">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-medium">Evening reminder to mark chores</p>
+          <p className="text-xs text-slate-400">
+            Once a day, if chores are still open: each person is told what they have left, adults get one summary, and kiosks show a banner and chime. Nothing is sent when everything is marked.
+          </p>
+        </div>
+        <Switch size="sm" checked={enabled} onChange={setEnabled} label="Evening reminder to mark chores" />
+      </div>
+      {enabled && (
+        <label className="block text-sm">
+          <span className="text-slate-500">Send at</span>
+          <input type="time" value={time} onChange={(e) => setTime(e.target.value)} className={`${input} mt-1 max-w-[10rem]`} />
+        </label>
+      )}
+      <div className="flex flex-wrap items-center gap-3">
+        <button onClick={save} className="rounded bg-slate-800 px-4 py-2 text-sm text-white hover:bg-slate-700">
+          Save
+        </button>
+        <button onClick={test} className="rounded border px-4 py-2 text-sm hover:bg-slate-50">
+          Show a test on the kiosks
+        </button>
+        {saved && <span className="text-sm text-green-600">Saved</span>}
+      </div>
+      {testMsg && <p className="text-xs text-slate-500">{testMsg}</p>}
+      {err && <p className="text-xs text-red-600">{err}</p>}
     </div>
   );
 }

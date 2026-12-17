@@ -84,6 +84,8 @@ enum NotificationType {
   CHORE_MISSED
   CHORE_EXCUSED // would have been missed, but the assignee was away/on vacation/at a different household - streak untouched
   CHORE_DUE_SOON
+  CHORE_REMINDER // evening nudge to the person with chores not marked yet
+  CHORE_DIGEST // evening list to adults of whose chores are not marked yet
   STREAK_BONUS
   REDEMPTION_REQUESTED
   REDEMPTION_FULFILLED
@@ -137,6 +139,12 @@ model Family {
   // (reward-games.service.ts), or null = "surprise me" (random each time,
   // the original/default behavior). Same convention as Award.poolGameType.
   streakWheelGameType String?
+  // Evening "mark your chores" reminder (chore-reminders.service.ts). Off until a
+  // family turns it on. choreReminderLastDate (YYYY-MM-DD in the family timezone)
+  // is the day it last fired, so a restart or a second server never double-sends.
+  choreReminderEnabled  Boolean @default(false)
+  choreReminderTime     String  @default("19:30") // HH:MM, family timezone
+  choreReminderLastDate String?
   // Family-level feature kill-switches (FEATURE_TREE in web/src/api.ts).
   // Stored as the DISABLED list so brand-new features default to ON for
   // every family without a migration backfill.

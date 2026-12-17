@@ -14,15 +14,23 @@ import { CurrentUser } from '../auth/current-user.decorator';
 import { SessionPayload } from '../auth/jwt';
 import { ChoresService, CreateChoreDto, UpdateChoreDto } from './chores.service';
 import { parsePageParams } from '../common/pagination';
+import { ChoreRemindersService } from './chore-reminders.service';
 
 @UseGuards(AuthGuard)
 @Controller('chores')
 export class ChoresController {
-  constructor(private chores: ChoresService) {}
+  constructor(private chores: ChoresService, private reminders: ChoreRemindersService) {}
 
   @Get()
   list(@CurrentUser() u: SessionPayload) {
     return this.chores.list(u.familyId, u.userId);
+  }
+
+  // Settings page "Send a test" button: shows the evening reminder banner on
+  // this family's kiosks. Notifies nobody. Declared before the :id routes.
+  @Post('reminders/test')
+  testReminder(@CurrentUser() u: SessionPayload) {
+    return this.reminders.test(u.familyId, u.userId);
   }
 
   @Get('balances')

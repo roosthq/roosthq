@@ -39,6 +39,8 @@ export class FamilyController {
       tokenName?: string;
       tokenIcon?: string;
       choreWord?: string;
+      choreReminderEnabled?: boolean;
+      choreReminderTime?: string;
       disabledFeatures?: string[];
       soundAssignments?: Record<string, SoundAssignment>;
       surpriseRewardDays?: number;

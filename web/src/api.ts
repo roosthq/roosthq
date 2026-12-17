@@ -1120,6 +1120,9 @@ export interface FamilySettings {
   tokenIcon: string;
   tokenValueUsd: number;
   choreWord: string;
+  // Evening "mark your chores" reminder (off until a family turns it on).
+  choreReminderEnabled: boolean;
+  choreReminderTime: string; // HH:MM, family local time
   // Family-level feature switches - stored as the DISABLED list so new
   // features default on. See FEATURE_TREE.
   disabledFeatures: string[];
@@ -1880,6 +1883,8 @@ export const api = {
     tokenName?: string;
     tokenIcon?: string;
     choreWord?: string;
+    choreReminderEnabled?: boolean;
+    choreReminderTime?: string;
     disabledFeatures?: string[];
     soundAssignments?: Record<string, { type: 'builtin' | 'custom'; id: string }>;
     surpriseRewardDays?: number;
@@ -2001,6 +2006,8 @@ export const api = {
   rejectInstance: (instanceId: string) =>
     req(`/chores/instances/${instanceId}/reject`, { method: 'POST' }),
   // Adult: mark a missed occurrence done after the fact (counts as on time).
+  // Adult: show the evening reminder banner on this family's kiosks (notifies nobody).
+  testChoreReminder: () => req<{ shown: number; sample: boolean }>('/chores/reminders/test', { method: 'POST' }),
   backfillInstance: (instanceId: string, userId?: string) =>
     req(`/chores/instances/${instanceId}/backfill`, { method: 'POST', body: JSON.stringify({ userId }) }),
   choreBonusSettings: () => req<ChoreBonusSettings>('/chores/bonus-settings'),

@@ -72,6 +72,8 @@ export const ICON_SLOT_IDS: string[] = [
   'notif.CHORE_MISSED',
   'notif.CHORE_EXCUSED',
   'notif.CHORE_DUE_SOON',
+  'notif.CHORE_REMINDER',
+  'notif.CHORE_DIGEST',
   'notif.STREAK_BONUS',
   'notif.REDEMPTION_REQUESTED',
   'notif.REDEMPTION_FULFILLED',

@@ -1,8 +1,9 @@
-import { ForbiddenException, Injectable } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma.service';
 import { sanitizeDisabledFeatures, sanitizeSoundAssignments, SoundAssignment } from '../common/features';
 import { GAME_TYPES } from '../reward-games/reward-games.service';
+import { DEFAULT_TIMEZONE, parseHHmm, todayKeyInZone } from '../common/timezone';
 
 // Tables that hold credentials, tokens or instance-wide data: never exported.
 const EXPORT_SKIP_MODELS = new Set([
@@ -97,6 +98,8 @@ export class FamilyService {
     tokenIcon: string;
     tokenValueUsd: number;
     choreWord: string;
+    choreReminderEnabled: boolean;
+    choreReminderTime: string;
     disabledFeatures: unknown;
     soundAssignments: unknown;
     surpriseRewardDays: number;
@@ -111,6 +114,8 @@ export class FamilyService {
       tokenIcon: f.tokenIcon,
       tokenValueUsd: f.tokenValueUsd,
       choreWord: f.choreWord,
+      choreReminderEnabled: f.choreReminderEnabled,
+      choreReminderTime: f.choreReminderTime,
       disabledFeatures: Array.isArray(f.disabledFeatures) ? (f.disabledFeatures as string[]) : [],
       soundAssignments:
         f.soundAssignments && typeof f.soundAssignments === 'object' && !Array.isArray(f.soundAssignments)
@@ -136,6 +141,8 @@ export class FamilyService {
       tokenName?: string;
       tokenIcon?: string;
       choreWord?: string;
+      choreReminderEnabled?: boolean;
+      choreReminderTime?: string;
       disabledFeatures?: string[];
       soundAssignments?: Record<string, SoundAssignment>;
       surpriseRewardDays?: number;
@@ -151,6 +158,30 @@ export class FamilyService {
     const actor = await this.prisma.user.findUnique({ where: { id: actorId } });
     if (!actor || (actor.role !== 'OWNER' && actor.role !== 'FAMILY_MANAGER')) {
       throw new ForbiddenException('Owner or family manager only');
+    }
+    let reminderTime: string | undefined;
+    if (data.choreReminderTime !== undefined) {
+      const t = parseHHmm(data.choreReminderTime);
+      if (!t) throw new BadRequestException('Reminder time must look like 19:30');
+      reminderTime = `${String(t.hh).padStart(2, '0')}:${String(t.mm).padStart(2, '0')}`;
+    }
+    // Turning the reminder on, or moving its time, after today's slot has
+    // already passed must not fire it immediately: start from tomorrow.
+    let reminderLastDate: string | undefined;
+    if (data.choreReminderEnabled !== undefined || reminderTime !== undefined) {
+      const cur = await this.prisma.family.findUniqueOrThrow({
+        where: { id: familyId },
+        select: { choreReminderTime: true },
+      });
+      const t = parseHHmm(reminderTime ?? cur.choreReminderTime);
+      if (t) {
+        const parts = new Intl.DateTimeFormat('en-US', { timeZone: DEFAULT_TIMEZONE, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date());
+        const get = (x: string) => Number(parts.find((p) => p.type === x)?.value ?? 0);
+        if (get('hour') * 60 + get('minute') >= t.hh * 60 + t.mm) {
+          const k = todayKeyInZone(DEFAULT_TIMEZONE);
+          reminderLastDate = `${k.y}-${String(k.m).padStart(2, '0')}-${String(k.d).padStart(2, '0')}`;
+        }
+      }
     }
     let sanitizedSounds: Record<string, SoundAssignment> | undefined;
     if (data.soundAssignments !== undefined) {
@@ -186,6 +217,9 @@ export class FamilyService {
         // family to match. A plain patch here would silently desync prices
         // and balances from the new ratio.
         ...(data.choreWord !== undefined && { choreWord: data.choreWord.trim() || 'Chore' }),
+        ...(data.choreReminderEnabled !== undefined && { choreReminderEnabled: !!data.choreReminderEnabled }),
+        ...(reminderTime !== undefined && { choreReminderTime: reminderTime }),
+        ...(reminderLastDate !== undefined && { choreReminderLastDate: reminderLastDate }),
         ...(data.disabledFeatures !== undefined && {
           disabledFeatures: sanitizeDisabledFeatures(data.disabledFeatures),
         }),
