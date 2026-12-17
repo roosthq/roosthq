@@ -4,7 +4,7 @@ import { celebrate } from './celebrate';
 import { SOUND_SLOTS, BUILTIN_SOUNDS, playSlotSound, playBuiltinSound } from './sounds';
 import { GAME_TYPES, DEFAULT_CONFIG } from './miniGameCatalog';
 import { playFor, previewFor } from './miniGamePreviews';
-import { perfLow, setDebugOverlay, useDebugOverlay } from './kioskPerf';
+import KioskDebugTab, { type KioskDebugActions } from './KioskDebugTab';
 
 // Only the fields this panel's "Kiosk info" tab actually reads - narrower
 // than the full DisplayConfig/ResolvedDisplayConfig so Display.tsx can pass
@@ -23,9 +23,8 @@ export interface KioskInfoConfig {
 // is touched anywhere in here - sounds/confetti fire standalone, and game
 // previews use MiniGamePlayer's own no-stakes path (no grant/purchase row,
 // no ledger entry, no real pool draw).
-export default function KioskTestPanel({ config, onClose }: { config: KioskInfoConfig; onClose: () => void }) {
+export default function KioskTestPanel({ config, onClose, actions }: { config: KioskInfoConfig; onClose: () => void; actions: KioskDebugActions }) {
   const [tab, setTab] = useState<'sounds' | 'games' | 'info' | 'debug'>('sounds');
-  const debugOn = useDebugOverlay();
   const [previewing, setPreviewing] = useState<{ value: string; label: string; icon: string } | null>(null);
 
   return (
@@ -138,58 +137,7 @@ export default function KioskTestPanel({ config, onClose }: { config: KioskInfoC
         </div>
       )}
 
-      {tab === 'debug' && (
-        <div className="flex flex-col gap-4 text-sm">
-          <div>
-            <label className="flex cursor-pointer items-center justify-between gap-3 rounded border p-3">
-              <span className="min-w-0">
-                <span className="block font-medium">Performance readout</span>
-                <span className="block text-xs text-slate-400">
-                  Shows frame rate, slow frames, long tasks, memory and whether the graphics chip is real, in the bottom-left corner of this screen.
-                </span>
-              </span>
-              <input
-                type="checkbox"
-                checked={debugOn}
-                onChange={(e) => setDebugOverlay(e.target.checked)}
-                className="h-6 w-6 shrink-0"
-                aria-label="Performance readout"
-              />
-            </label>
-            <p className="mt-2 text-xs text-slate-400">
-              Remembered on this device only (other displays are not affected). The readout draws every frame itself, so it makes a slow screen
-              a little slower: leave it off when you are not measuring. A <code>&amp;debug=1</code> or <code>&amp;debug=0</code> on the kiosk
-              link also sets it when the page loads.
-            </p>
-            {perfLow && <p className="mt-1 text-xs text-slate-400">Light mode (<code>&amp;perf=low</code>) is on for this device.</p>}
-          </div>
-
-          <div>
-            <h4 className="mb-1 text-sm font-semibold">Where the logs are</h4>
-            <p className="mb-2 text-xs text-slate-400">
-              The readout is live only: it does not save anything by itself. To keep a record, run the optional logger on the kiosk computer
-              while the readout is on. It writes to the home folder of the user that runs it:
-            </p>
-            <ul className="flex flex-col gap-1.5 text-xs">
-              <li className="rounded border p-2">
-                <code className="font-semibold">~/kiosk-perf.log</code>
-                <span className="block text-slate-400">A line every 2 seconds while the screen is slow, otherwise one a minute. Slow lines are marked SLOW.</span>
-              </li>
-              <li className="rounded border p-2">
-                <code className="font-semibold">~/kiosk-perf-trace.log</code>
-                <span className="block text-slate-400">What the browser was busy with, saved automatically when the frame rate stays under 40.</span>
-              </li>
-              <li className="rounded border p-2">
-                <code className="font-semibold">deploy/kiosk-perf-log.py</code>
-                <span className="block text-slate-400">
-                  The logger, in the Roost HQ source. Run <code>python3 deploy/kiosk-perf-log.py</code> on the kiosk computer. It needs Chromium
-                  started with <code>--remote-debugging-port=9222</code>. Read a log with <code>tail -f ~/kiosk-perf.log</code>.
-                </span>
-              </li>
-            </ul>
-          </div>
-        </div>
-      )}
+      {tab === 'debug' && <KioskDebugTab actions={actions} />}
     </Modal>
   );
 }

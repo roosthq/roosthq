@@ -63,6 +63,7 @@ import { parseLocalDate, useWeather } from './useWeather';
 import { dget, dpost, dpatch, displayToken as token } from './displayApi';
 import DropdownDetails from './DropdownDetails';
 import { useDebugOverlay } from './kioskPerf';
+import { noteStream, noteStreamMessage } from './kioskDiag';
 const KioskDebug = lazyBoundary(() => import('./KioskDebug'));
 
 // A plain window.location.reload() is a NAVIGATION, not a guaranteed fresh
@@ -539,7 +540,10 @@ export default function Display() {
       const streamUrl = `${BASE_URL}/display/stream${token ? `?token=${encodeURIComponent(token)}` : ''}`;
       const source = new EventSource(streamUrl, { withCredentials: true });
       es = source;
+      noteStream('connecting');
+      source.onopen = () => noteStream('connected');
       source.onmessage = (e) => {
+        noteStreamMessage();
         let payload: { type?: string; displayConfigId?: string | null } = {};
         try {
           payload = JSON.parse(e.data) ?? {};
@@ -577,6 +581,7 @@ export default function Display() {
       // reconnect ourselves.
       source.onerror = () => {
         if (stopped) return;
+        noteStream(source.readyState === EventSource.CLOSED ? 'closed, retrying in 5 s' : 'dropped, reconnecting');
         if (source.readyState === EventSource.CLOSED) {
           source.close();
           retryTimer = window.setTimeout(connect, 5000);
@@ -1575,7 +1580,26 @@ export default function Display() {
         </Modal>
       )}
 
-      {testPanelOpen && <KioskTestPanel config={config} onClose={() => setTestPanelOpen(false)} />}
+      {testPanelOpen && (
+        <KioskTestPanel
+          config={config}
+          onClose={() => setTestPanelOpen(false)}
+          actions={{
+            reload: hardReload,
+            refreshData: () => {
+              refreshEventsRef.current();
+              refreshChores();
+              loadMembers();
+              loadConfig().catch(() => undefined);
+              setDataRefreshSignal((n) => n + 1);
+            },
+            startScreensaver: () => {
+              setTestPanelOpen(false);
+              setScreensaverOn(true);
+            },
+          }}
+        />
+      )}
 
       {presenceOpen && active && myPresence && (
         <PresenceModal

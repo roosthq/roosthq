@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { perfLow } from './kioskPerf';
+import { usePerfLow } from './kioskPerf';
+import { currentContext, recordSlow } from './kioskDiag';
 
 // Live readout for tuning a kiosk screen (add &debug=1 to the kiosk URL).
 // It exists to answer one question with numbers instead of feel: is this
@@ -34,6 +35,7 @@ export default function KioskDebug() {
   const [stats, setStats] = useState<Stats>({ fps: 0, worstMs: 0, slowFrames: 0, longTasks: 0, blockedMs: 0, heapMb: null });
   const [gpu] = useState(gpuInfo);
   const [upMin, setUpMin] = useState(0);
+  const perfLow = usePerfLow();
 
   useEffect(() => {
     let raf = 0;
@@ -64,14 +66,19 @@ export default function KioskDebug() {
         while (frameLog.length && now - frameLog[0].t > 5000) frameLog.shift();
         while (taskLog.length && now - taskLog[0].t > 10_000) taskLog.shift();
         const mem = (performance as unknown as { memory?: { usedJSHeapSize: number } }).memory;
-        setStats({
+        const next: Stats = {
           fps,
           worstMs: Math.round(frameLog.reduce((m, f) => Math.max(m, f.ms), 0)),
           slowFrames: frameLog.filter((f) => f.ms > 50).length,
           longTasks: taskLog.length,
           blockedMs: Math.round(taskLog.reduce((s, t) => s + t.ms, 0)),
           heapMb: mem ? Math.round(mem.usedJSHeapSize / 1048576) : null,
-        });
+        };
+        setStats(next);
+        // Same 'slow' test the Pi logger script uses; kept for the Debugging tab.
+        if (fps < 45 || next.worstMs > 100 || next.slowFrames > 0 || next.longTasks > 0) {
+          recordSlow({ fps, worstMs: next.worstMs, slowFrames: next.slowFrames, longTasks: next.longTasks, blockedMs: next.blockedMs, heapMb: next.heapMb, ctx: currentContext() });
+        }
         setUpMin(Math.floor(now / 60_000));
       }
       raf = requestAnimationFrame(loop);

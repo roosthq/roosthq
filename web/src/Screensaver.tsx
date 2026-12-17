@@ -4,7 +4,7 @@ import { dget, displayPhotoUrl } from './displayApi';
 import type { CalEvent, DisplayTodaySummary, ResolvedDisplayConfig, ScreensaverSettings } from './api';
 import { parseLocalDate, type WeatherNow } from './useWeather';
 import { hashString, nextPhoto, type OrderPhoto, type SortKey } from './screensaverOrder';
-import { perfLow } from './kioskPerf';
+import { isPerfLow } from './kioskPerf';
 
 const REFRESH_MS = 5 * 60_000;
 const PHOTO_LIST_REFRESH_MS = 60_000;
@@ -171,7 +171,7 @@ function PhotoLayer({
 
   // Light mode keeps a plain cross-fade: zoom and slide move a full-screen
   // image every frame, which is the heaviest thing this screen does.
-  const transition = (prefersReducedMotion() || perfLow) && settings.transition !== 'none' ? 'fade' : settings.transition;
+  const transition = (prefersReducedMotion() || isPerfLow()) && settings.transition !== 'none' ? 'fade' : settings.transition;
   return (
     <>
       {[slides.prev, slides.cur].map((slide, i) =>
@@ -218,7 +218,7 @@ function SlideView({
   const wrapper: CSSProperties = { position: 'absolute', inset: 0, overflow: 'hidden', backgroundColor: '#000', animation: wrapperAnim, willChange: 'opacity, transform' };
   return (
     <div style={wrapper}>
-      {fit === 'fit' && !perfLow && (
+      {fit === 'fit' && !isPerfLow() && (
         // A blurred copy of the photo fills the bars around a "fit" photo. Done
         // as a tiny image scaled up 8x with a small blur - the same look as a
         // big blur radius, at a sliver of the cost on a Raspberry Pi.
@@ -403,7 +403,7 @@ export default function Screensaver({
 
   const showAnything = settings.showClock || settings.showToday || (settings.showWeather && !!weather);
   // Light mode skips the burn-in drift (a looping transform on the whole block).
-  const driftStyle: CSSProperties = perfLow ? {} : { animation: 'rhq-screensaver-drift 90s ease-in-out infinite', ['--dx' as string]: dx, ['--dy' as string]: dy };
+  const driftStyle: CSSProperties = isPerfLow() ? {} : { animation: 'rhq-screensaver-drift 90s ease-in-out infinite', ['--dx' as string]: dx, ['--dy' as string]: dy };
   const cornerPos: CSSProperties = {
     position: 'absolute',
     padding: 'clamp(24px, 5vw, 64px)',

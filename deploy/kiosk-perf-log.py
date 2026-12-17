@@ -5,11 +5,16 @@ Runs ON the kiosk computer (for example the Raspberry Pi) and writes the numbers
 from the kiosk's debug readout to log files, so slow moments can be read after the
 fact instead of watched live.
 
-Needs two things:
+Needs:
   1. Chromium started with --remote-debugging-port=9222 (add it to the kiosk's
      Chromium command line). This script only talks to 127.0.0.1, never the network.
-  2. The debug readout switched ON: kiosk > owner profile > wrench button >
-     Debugging tab. The log is read off that readout, so with it off nothing is written.
+  2. For the log files: the debug readout switched ON (kiosk > owner profile > wrench
+     button > Debugging tab), because the log is read off that readout. With it off no
+     log lines are written.
+
+It also hands the computer's health (CPU temperature, throttling flags, memory,
+load) to the page every 2 seconds, which the Debugging tab shows. That part works
+with the readout off.
 
 Run it:        python3 deploy/kiosk-perf-log.py
 In the background: nohup python3 deploy/kiosk-perf-log.py >/dev/null 2>&1 &
@@ -20,7 +25,7 @@ Writes, in the home folder of the user that runs it:
   ~/kiosk-perf-trace.log  a 6-second browser trace summary whenever FPS stays under 40
 Each file rotates to *.old at 5 MB. Read them with:  tail -f ~/kiosk-perf.log
 """
-import socket, json, base64, os, struct, urllib.request, time, datetime, collections
+import socket, json, base64, os, struct, subprocess, urllib.request, time, datetime, collections
 
 LOG = os.path.expanduser("~/kiosk-perf.log")
 TRACE_LOG = os.path.expanduser("~/kiosk-perf-trace.log")
@@ -86,6 +91,38 @@ JS = """(()=>{
     nodes:document.getElementsByTagName('*').length,imgs:document.images.length,
     scrollers:sc.map(d=>(d.className||'').toString().slice(0,30)+':'+d.scrollTop).slice(0,3)});
 })()"""
+
+
+def pi_health():
+    """CPU temperature, throttle flags, memory and load: things a web page cannot read."""
+    h = {"at": int(time.time() * 1000)}
+    try:
+        h["cpuTempC"] = int(open("/sys/class/thermal/thermal_zone0/temp").read().strip()) / 1000.0
+    except Exception:
+        pass
+    for exe in ("vcgencmd", "/usr/bin/vcgencmd", "/opt/vc/bin/vcgencmd"):
+        try:
+            out = subprocess.run([exe, "get_throttled"], capture_output=True, text=True, timeout=3).stdout
+            if "=" in out:
+                h["throttled"] = out.split("=", 1)[1].strip()
+                break
+        except Exception:
+            continue
+    try:
+        mem = {}
+        for line in open("/proc/meminfo"):
+            k, v = line.split(":", 1)
+            mem[k] = int(v.split()[0])
+        h["memTotalMb"] = mem["MemTotal"] // 1024
+        h["memUsedMb"] = (mem["MemTotal"] - mem["MemAvailable"]) // 1024
+    except Exception:
+        pass
+    try:
+        h["load1"] = round(os.getloadavg()[0], 2)
+        h["uptimeMin"] = int(float(open("/proc/uptime").read().split()[0]) / 60)
+    except Exception:
+        pass
+    return h
 
 
 def log(path, line):
@@ -166,6 +203,7 @@ def session():
     low_streak = 0
     while True:
         time.sleep(2)
+        ev("window.__roostHealth=" + json.dumps(pi_health()))
         raw = ev(JS)
         if not raw:
             continue
