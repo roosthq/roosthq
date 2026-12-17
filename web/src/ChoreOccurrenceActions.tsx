@@ -4,6 +4,7 @@ import { celebrate } from './celebrate';
 import ProofButton from './ProofButton';
 import { useDialog } from './Dialog';
 import TokenBadge from './TokenBadge';
+import BackfillButton from './BackfillButton';
 
 // The full chore card (token value, checklist, actions) condensed for a
 // single occurrence inside the calendar's day-detail modal - same info and
@@ -30,11 +31,12 @@ export default function ChoreOccurrenceActions({
   const { alert, confirm } = useDialog();
   const [busy, setBusy] = useState(false);
   const [tokenIcon, setTokenIcon] = useState('coins'); // Lucide name - see App.tsx tokenIcon comment
+  const [tokenName, setTokenName] = useState('tokens');
   const isAdult = me.role === 'OWNER' || me.role === 'FAMILY_MANAGER' || me.role === 'ADULT';
   const client = choreClient(token);
 
   useEffect(() => {
-    client.familySettings().then((s) => setTokenIcon(s.tokenIcon)).catch(() => undefined);
+    client.familySettings().then((s) => { setTokenIcon(s.tokenIcon); if (s.tokenName) setTokenName(s.tokenName); }).catch(() => undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token]);
 
@@ -98,6 +100,24 @@ export default function ChoreOccurrenceActions({
     </ul>
   );
 
+  // An adult can mark a forgotten occurrence done after the fact (server: up to
+  // 14 days back, missed or open-past-due only; the button just offers it).
+  const BACKFILL_MS = 14 * 86_400_000;
+  const dueMs = new Date(instance.dueDate).getTime();
+  const canBackfill =
+    isAdult && (instance.status === 'MISSED' || (instance.status === 'OPEN' && dueMs < Date.now())) && Date.now() - dueMs <= BACKFILL_MS;
+  const backfill = canBackfill ? (
+    <BackfillButton
+      client={client}
+      instanceId={instance.id}
+      assignmentType={chore.assignmentType}
+      assigneeIds={chore.assignees.map((a) => a.userId)}
+      choreTitle={chore.title}
+      tokenName={tokenName}
+      onDone={onChanged}
+    />
+  ) : null;
+
   if (instance.status === 'APPROVED') {
     return (
       <div className="mt-2">
@@ -115,6 +135,7 @@ export default function ChoreOccurrenceActions({
       <div className="mt-2 flex items-center gap-2">
         {tokenRow}
         <span className="text-xs text-red-500">Missed</span>
+        {backfill}
       </div>
     );
   }
@@ -217,6 +238,7 @@ export default function ChoreOccurrenceActions({
         )}
         {dueNow && !mine && !openToClaim && <span className="text-xs text-slate-400">Not assigned to you</span>}
         {!dueNow && <span className="text-xs text-slate-400">Not due yet</span>}
+        {backfill}
       </div>
     </div>
   );

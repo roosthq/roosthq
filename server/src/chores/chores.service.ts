@@ -1113,8 +1113,70 @@ export class ChoresService {
     return this.finalizeApproval(inst.id, approverId, inst.claimedByUserId ?? undefined);
   }
 
+  // How far back an adult can mark a forgotten chore done. Long enough to cover a
+  // weekend away or a week of forgetting, short enough that this stays a
+  // "they forgot" tool rather than a way to rewrite last month.
+  private static readonly BACKFILL_DAYS = 14;
+
+  // An adult marks a chore the kid forgot to tap as done, after the fact. Works
+  // on an occurrence that was MISSED (or, for a late-allowed chore, is still
+  // OPEN past its deadline). It is counted as done ON TIME: full reward, and the
+  // streak counts it, because the point is that the work happened and only the
+  // tapping was forgotten. Everything else goes through finalizeApproval, the
+  // same path a normal approval takes, so tokens, streak bonuses, notifications
+  // and the (choreId, dueDate)-unique next occurrence behave identically and the
+  // reward is written once. The ledger line and the kid's notification say an
+  // adult did it, and the audit log records who.
+  async backfill(familyId: string, adultId: string, instanceId: string, forUserId?: string) {
+    const adult = await this.assertAdult(adultId);
+    await assertFeatureEnabled(this.prisma, familyId, 'chores');
+    const inst = await this.ownedInstance(familyId, instanceId);
+    const now = new Date();
+    const pastOpen = inst.status === 'OPEN' && inst.dueDate < now;
+    if (inst.status !== 'MISSED' && !pastOpen) {
+      throw new BadRequestException('Only a missed chore can be marked done after the fact.');
+    }
+    if (now.getTime() - inst.dueDate.getTime() > ChoresService.BACKFILL_DAYS * 86_400_000) {
+      throw new BadRequestException(`That one is more than ${ChoresService.BACKFILL_DAYS} days old.`);
+    }
+
+    // Who did it. A one-person chore needs no answer; otherwise the adult picks.
+    // The person must be someone this chore actually belongs to.
+    let recipientId = forUserId ?? null;
+    if (!recipientId) {
+      if (inst.claimedByUserId) recipientId = inst.claimedByUserId;
+      else if (inst.chore.assignmentType === 'SPECIFIC' && inst.chore.assignees.length === 1) recipientId = inst.chore.assignees[0].userId;
+    }
+    if (!recipientId) throw new BadRequestException('Pick who did this one.');
+    if (inst.chore.assignmentType === 'SPECIFIC' && !inst.chore.assignees.some((a) => a.userId === recipientId)) {
+      throw new BadRequestException('That person is not assigned to this chore.');
+    }
+    const recipient = await this.prisma.user.findFirst({ where: { id: recipientId, familyId }, select: { id: true, displayName: true } });
+    if (!recipient) throw new BadRequestException('That person is not in this family.');
+
+    // Claim atomically (two adults tapping at once must not pay twice). The row
+    // goes through PENDING so finalizeApproval sees an ordinary completed chore;
+    // completedAt = the deadline marks it on time (daysLate 0).
+    const claimed = await this.prisma.choreInstance.updateMany({
+      where: { id: instanceId, status: pastOpen ? 'OPEN' : 'MISSED' },
+      data: { status: 'PENDING', completedAt: inst.dueDate, claimedByUserId: recipient.id },
+    });
+    if (claimed.count === 0) throw new BadRequestException('Someone else just changed this chore.');
+    const result = await this.finalizeApproval(instanceId, adultId, recipient.id, { backfillBy: adult.displayName });
+    await this.audit.record({
+      actorId: adultId,
+      actorName: adult.displayName,
+      action: 'chore.backfill',
+      targetId: inst.choreId,
+      targetLabel: inst.chore.title,
+      detail: `Marked done for ${recipient.displayName} after the fact (was ${inst.status}, due ${inst.dueDate.toISOString().slice(0, 10)})`,
+      familyId,
+    });
+    return result;
+  }
+
   // Shared approval path: mark approved, award tokens to whoever did it, spawn next.
-  private async finalizeApproval(instanceId: string, approverId: string, recipientUserId?: string) {
+  private async finalizeApproval(instanceId: string, approverId: string, recipientUserId?: string, opts?: { backfillBy?: string }) {
     const inst = await this.prisma.choreInstance.findUniqueOrThrow({
       where: { id: instanceId },
       include: { chore: { include: { location: true } } },
@@ -1147,6 +1209,7 @@ export class ChoresService {
     if (recipient && !recipientTokensDisabled && inst.chore.tokenValue > 0) {
       const penaltyPct = Math.min(100, daysLate * inst.chore.latePenaltyPercent);
       const awarded = Math.floor(inst.chore.tokenValue * (1 - penaltyPct / 100));
+      const byNote = opts?.backfillBy ? ` (marked done by ${opts.backfillBy})` : '';
       if (awarded > 0) {
         await this.prisma.tokenLedger.create({
           data: {
@@ -1154,8 +1217,8 @@ export class ChoresService {
             delta: awarded,
             reason:
               daysLate > 0
-                ? `Chore approved: ${inst.chore.title} (${daysLate}d late, ${100 - penaltyPct}% reward)`
-                : `Chore approved: ${inst.chore.title}`,
+                ? `Chore approved: ${inst.chore.title} (${daysLate}d late, ${100 - penaltyPct}% reward)${byNote}`
+                : `Chore approved: ${inst.chore.title}${byNote}`,
             type: 'CHORE',
             refId: inst.id,
             createdById: approverId,
@@ -1280,9 +1343,13 @@ export class ChoresService {
     }
 
     if (recipient && approverId !== recipient) {
-      await this.notifications.create(inst.chore.familyId, recipient, 'CHORE_APPROVED', `"${inst.chore.title}" was approved`, {
-        link: '/chores',
-      });
+      await this.notifications.create(
+        inst.chore.familyId,
+        recipient,
+        'CHORE_APPROVED',
+        opts?.backfillBy ? `${opts.backfillBy} marked "${inst.chore.title}" done for you` : `"${inst.chore.title}" was approved`,
+        { link: '/chores' },
+      );
     }
 
     const due = catchUpDue(
@@ -1557,7 +1624,7 @@ export class ChoresService {
       skip,
       take: take + 1,
       include: {
-        chore: { select: { id: true, title: true } },
+        chore: { select: { id: true, title: true, assignmentType: true, assignees: { select: { userId: true } } } },
         approvedByUser: { select: { id: true, displayName: true } },
       },
     });
@@ -1575,6 +1642,8 @@ export class ChoresService {
         id: i.id,
         choreId: i.choreId,
         choreTitle: i.chore.title,
+        choreAssignmentType: i.chore.assignmentType,
+        assigneeIds: i.chore.assignees.map((a) => a.userId),
         status: i.status,
         dueDate: i.dueDate,
         completedAt: i.completedAt,

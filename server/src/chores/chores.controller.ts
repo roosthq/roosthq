@@ -159,6 +159,11 @@ export class ChoresController {
     return this.chores.approve(u.familyId, u.userId, instanceId);
   }
 
+  @Post('instances/:instanceId/backfill')
+  backfill(@CurrentUser() u: SessionPayload, @Param('instanceId') instanceId: string, @Body() body: { userId?: string }) {
+    return this.chores.backfill(u.familyId, u.userId, instanceId, body?.userId);
+  }
+
   @Post('instances/:instanceId/reject')
   reject(@CurrentUser() u: SessionPayload, @Param('instanceId') instanceId: string) {
     return this.chores.reject(u.familyId, u.userId, instanceId);

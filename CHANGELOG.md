@@ -23,6 +23,11 @@ All notable changes to Roost HQ. Releases are git tags (`v0.1.0`); the default
 - Scrolling a profile on the kiosk is smooth on a Pi 4. The scrolling list now gets its own
   graphics layer, so the screen is drawn once instead of on every scroll step (measured: about
   98% less drawing work).
+- Adults can mark a chore done after the fact when a kid forgot to tap it. A missed chore (up to
+  14 days back) gets a **Mark done for them** button in the Chore history and in the calendar's day
+  view, on the web and on the kiosk. It counts as done on time: full tokens, streak counted, the kid
+  is told you did it, and the chore's change log records who. Where more than one person could have
+  done it, you pick who first.
 - Kiosk test panel (owner's wrench button) has a new **Debugging** tab: on/off switches for the
   performance readout and light mode (saved per device, with a reset to the kiosk link's own
   flags); connection status (last successful request, failed requests, live-update stream,

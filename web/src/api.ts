@@ -445,6 +445,10 @@ export interface ChoreHistoryEntry {
   claimedByUserId: string | null;
   claimedByName: string | null;
   approvedByUser: { id: string; displayName: string } | null;
+  // Who the chore belongs to, so an adult can pick the right person when
+  // marking a missed occurrence done after the fact.
+  choreAssignmentType: 'SPECIFIC' | 'ANYONE';
+  assigneeIds: string[];
 }
 
 // One entry in a chore's settings-change audit trail (create/edit/delete,
@@ -1996,6 +2000,9 @@ export const api = {
     req(`/chores/instances/${instanceId}/approve`, { method: 'POST' }),
   rejectInstance: (instanceId: string) =>
     req(`/chores/instances/${instanceId}/reject`, { method: 'POST' }),
+  // Adult: mark a missed occurrence done after the fact (counts as on time).
+  backfillInstance: (instanceId: string, userId?: string) =>
+    req(`/chores/instances/${instanceId}/backfill`, { method: 'POST', body: JSON.stringify({ userId }) }),
   choreBonusSettings: () => req<ChoreBonusSettings>('/chores/bonus-settings'),
   updateChoreBonusSettings: (enabled: boolean, pool: PoolEntry[]) =>
     req<ChoreBonusSettings>('/chores/bonus-settings', { method: 'PATCH', body: JSON.stringify({ enabled, pool }) }),
@@ -2227,6 +2234,8 @@ export function choreClient(kioskToken?: string) {
       req(`/chores/instances/${instanceId}/approve`, { method: 'POST' }, kioskToken),
     rejectInstance: (instanceId: string) =>
       req(`/chores/instances/${instanceId}/reject`, { method: 'POST' }, kioskToken),
+    backfillInstance: (instanceId: string, userId?: string) =>
+      req(`/chores/instances/${instanceId}/backfill`, { method: 'POST', body: JSON.stringify({ userId }) }, kioskToken),
     // opts is exactly one of {tokens} (flat bonus) or {draw: true} (roll the
     // configured pool) - the server rejects anything else.
     grantBonus: (instanceId: string, opts: { tokens?: number; draw?: boolean }) =>

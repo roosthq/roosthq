@@ -3,6 +3,7 @@ import { api, DATA_REFRESH_EVENT } from './api';
 import { formatDateTime } from './dateFormat';
 import { usePaginatedList } from './usePaginatedList';
 import LoadMoreButton from './LoadMoreButton';
+import BackfillButton from './BackfillButton';
 
 const STATUS_LABEL: Record<string, string> = {
   OPEN: 'Open',
@@ -98,6 +99,7 @@ export default function ChoreHistoryPanel() {
                   <th className="px-2 py-1.5">Done by</th>
                   <th className="px-2 py-1.5">Approved by</th>
                   <th className="px-2 py-1.5">Completed</th>
+                  <th className="px-2 py-1.5"></th>
                 </tr>
               </thead>
               <tbody>
@@ -109,11 +111,24 @@ export default function ChoreHistoryPanel() {
                     <td className="px-2 py-1.5 text-slate-500">{r.claimedByName ?? '-'}</td>
                     <td className="px-2 py-1.5 text-slate-500">{r.approvedByUser?.displayName ?? '-'}</td>
                     <td className="px-2 py-1.5 text-slate-500">{r.completedAt ? formatDateTime(r.completedAt) : '-'}</td>
+                    <td className="px-2 py-1.5">
+                      {(r.status === 'MISSED' || (r.status === 'OPEN' && new Date(r.dueDate).getTime() < Date.now())) &&
+                        Date.now() - new Date(r.dueDate).getTime() <= 14 * 86_400_000 && (
+                          <BackfillButton
+                            client={api}
+                            instanceId={r.id}
+                            assignmentType={r.choreAssignmentType}
+                            assigneeIds={r.assigneeIds}
+                            choreTitle={r.choreTitle}
+                            onDone={page.reload}
+                          />
+                        )}
+                    </td>
                   </tr>
                 ))}
                 {rows.length === 0 && !page.loading && (
                   <tr>
-                    <td colSpan={6} className="px-2 py-3 text-center text-slate-400">
+                    <td colSpan={7} className="px-2 py-3 text-center text-slate-400">
                       No history yet.
                     </td>
                   </tr>
