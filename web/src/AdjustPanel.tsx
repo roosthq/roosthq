@@ -3,6 +3,16 @@ import LucideIcon from './LucideIcon';
 
 type Kind = 'tokens' | 'freeze';
 
+// Give = green, take = red. The app's light-to-dark utility bridge has no
+// green/red entries, so Tailwind's bg-green-50 etc. stay pastel in dark mode.
+// Mixing the hue into the theme's own surface/text tokens reads right in both.
+const GREEN = '#16a34a';
+const RED = '#dc2626';
+const tint = (hue: string) => ({
+  background: `color-mix(in srgb, ${hue} 16%, var(--surface))`,
+  color: `color-mix(in srgb, ${hue} 65%, var(--text))`,
+});
+
 // One place for an adult to give or take either currency, replacing the two
 // separate "Adjust tokens" / "Adjust streak freezes" boxes. The point is that
 // you can see what you are about to do before you press the button: which
@@ -104,8 +114,8 @@ export default function AdjustPanel({
           role="radio"
           aria-checked={give}
           onClick={() => setDir(1)}
-          className={`flex items-center justify-center gap-2 rounded-lg border-2 px-3 py-2 text-sm font-semibold ${give ? 'border-green-600 bg-green-50 text-green-700' : 'text-slate-500'}`}
-          style={give ? undefined : { borderColor: 'var(--border)' }}
+          className="flex items-center justify-center gap-2 rounded-lg border-2 px-3 py-2 text-sm font-semibold"
+          style={give ? { borderColor: GREEN, ...tint(GREEN) } : { borderColor: 'var(--border)', color: 'var(--text-2)' }}
         >
           <LucideIcon name="plus" size={16} /> Give
         </button>
@@ -114,8 +124,8 @@ export default function AdjustPanel({
           role="radio"
           aria-checked={!give}
           onClick={() => setDir(-1)}
-          className={`flex items-center justify-center gap-2 rounded-lg border-2 px-3 py-2 text-sm font-semibold ${!give ? 'border-red-600 bg-red-50 text-red-700' : 'text-slate-500'}`}
-          style={!give ? undefined : { borderColor: 'var(--border)' }}
+          className="flex items-center justify-center gap-2 rounded-lg border-2 px-3 py-2 text-sm font-semibold"
+          style={!give ? { borderColor: RED, ...tint(RED) } : { borderColor: 'var(--border)', color: 'var(--text-2)' }}
         >
           <LucideIcon name="minus" size={16} /> Take away
         </button>
@@ -164,7 +174,7 @@ export default function AdjustPanel({
         />
       </label>
 
-      <div className={`mt-3 flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm ${give ? 'bg-green-50 text-green-800' : 'bg-red-50 text-red-800'}`}>
+      <div className="mt-3 flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm" style={tint(give ? GREEN : RED)}>
         <span className="flex items-center gap-1.5 font-medium">
           <Icon size={16} />
           {name}: {current}
