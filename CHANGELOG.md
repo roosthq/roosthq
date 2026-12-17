@@ -64,6 +64,10 @@ All notable changes to Roost HQ. Releases are git tags (`v0.1.0`); the default
   them from Google Fonts, so opening Roost HQ no longer contacts Google.
 
 ### Fixed
+- A recurring chore a kid finished but nobody approved until later no longer disappears. The next day's
+  occurrence used to be created only when an adult approved, so an unapproved daily chore left
+  nothing for the next day while yesterday's sat pending. It is now created the moment the kid
+  marks it done, and chores already stuck this way repair themselves within a minute.
 - Owner Settings > App updates could say "Update available" right after an update, because
   it compared against the result of the last overnight check. It now re-checks whenever
   that result disagrees with what is running, and decides "newer" from the commit history

@@ -540,12 +540,36 @@ export class ChoresService {
   // Runs whenever anyone loads chores, as a belt-and-suspenders alongside the
   // timer-based sweep below (pollDueDates) - so a family whose app instance
   // somehow missed a poll still self-heals the moment someone opens the page.
+  // Self-heal for a chore whose latest occurrence is awaiting approval with no
+  // later occurrence behind it - the state every unapproved recurring chore was
+  // left in before complete() started spawning the next one at completion time,
+  // and what a crash between the two writes would leave. Creating the same
+  // follow-up approval would have created is idempotent: the (choreId, dueDate)
+  // unique turns an already-present row into a no-op, and catchUpDue always
+  // lands on the current first-future occurrence, so a healthy chore is untouched.
+  private async healPendingNext(familyId?: string) {
+    const pending = await this.prisma.choreInstance.findMany({
+      where: { status: 'PENDING', ...(familyId ? { chore: { familyId } } : {}) },
+      include: { chore: { include: { assignees: true, location: true } } },
+    });
+    for (const inst of pending) {
+      const tz = inst.chore.location?.timezone || DEFAULT_TIMEZONE;
+      const due = catchUpDue(inst.chore.recurrenceRule, inst.dueDate, resolveDaysOfWeek(inst.chore), inst.chore.dueTime, tz, inst.chore.daysOfWeekMode);
+      if (!due) continue;
+      const later = await this.prisma.choreInstance.findFirst({ where: { choreId: inst.choreId, dueDate: { gte: due } }, select: { id: true } });
+      if (later) continue;
+      await this.createNextInstance(inst.choreId, due);
+      this.displayEvents.publish(inst.chore.familyId, { type: 'chores' });
+    }
+  }
+
   private async sweepMissed(familyId: string) {
     const stale = await this.prisma.choreInstance.findMany({
       where: { status: 'OPEN', dueDate: { lt: new Date() }, chore: { familyId, allowLate: false } },
       include: { chore: { include: { assignees: true, location: true } } },
     });
     for (const inst of stale) await this.markMissedAndAdvance(inst);
+    await this.healPendingNext(familyId);
   }
 
   // Any OPEN instance whose due date has fully passed, on a chore that doesn't
@@ -691,6 +715,7 @@ export class ChoresService {
       include: { chore: { include: { assignees: true, location: true } } },
     });
     for (const inst of overdue) await this.markMissedAndAdvance(inst);
+    await this.healPendingNext();
 
     const horizon = new Date(now.getTime() + ChoresService.DUE_SOON_THRESHOLDS[0] * 60_000);
     const dueSoon = await this.prisma.choreInstance.findMany({
@@ -1032,6 +1057,14 @@ export class ChoresService {
       where: { id: instanceId },
       data: { status: 'PENDING', completedAt: new Date(), claimedByUserId: inst.claimedByUserId ?? userId },
     });
+    // The next occurrence is created NOW, not only when an adult approves.
+    // It used to wait for approval, so a daily chore finished on Monday but
+    // not approved until Tuesday (or later) had no Tuesday row at all: the
+    // chore vanished from the kid's list and the schedule stalled behind the
+    // approval queue. skip() already spawns at the same point. approve() still
+    // calls createNextInstance, which no-ops on the (choreId, dueDate) unique.
+    const nextDue = catchUpDue(inst.chore.recurrenceRule, inst.dueDate, resolveDaysOfWeek(inst.chore), inst.chore.dueTime, tz, inst.chore.daysOfWeekMode);
+    if (nextDue) await this.createNextInstance(inst.choreId, nextDue);
     await this.notifications.notifyAdults(
       inst.chore.familyId,
       'CHORE_PENDING',
