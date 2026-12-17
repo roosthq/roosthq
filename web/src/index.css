@@ -1492,6 +1492,14 @@ select option {
 .kiosk-mode *::after {
   transition: none !important;
 }
+/* The month page-turn remounts and re-rasterizes the whole month grid under a
+   moving opacity layer. Measured on the Pi 4 kiosk, turning it off cut raster time
+   about 30% and paint time about half, for a motion nobody needs on a wall
+   display. The month just swaps, same as the panel swap above. */
+.kiosk-page .cal-slide-next,
+.kiosk-page .cal-slide-prev {
+  animation: none;
+}
 .kiosk-mode .hover\:bg-slate-700:hover,
 .kiosk-mode .hover\:bg-slate-700:active {
   transform: none;

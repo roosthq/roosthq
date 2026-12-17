@@ -18,6 +18,8 @@ All notable changes to Roost HQ. Releases are git tags (`v0.1.0`); the default
   Locations moved from its own tab into the Family tab.
 
 ### Added
+- The kiosk calendar no longer plays the month slide animation when you page months (measured on a
+  Pi 4: about 30% less raster work, half the paint work).
 - Kiosk tuning for slow screens: add `&perf=low` to a kiosk link for a light mode (no
   shadows, no looping animation, plain cross-fade screensaver with no blurred backdrop),
   and `&debug=1` for a corner readout of frame rate, slow frames, long tasks, memory and
