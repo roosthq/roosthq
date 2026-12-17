@@ -101,7 +101,7 @@ export function PassCard({
           .join(', ')}`,
     ].filter(Boolean);
     return (
-      <button onClick={onManage} className="flex h-full w-full flex-col overflow-hidden rounded-xl border bg-white text-left hover:shadow-sm">
+      <button onClick={onManage} className="flex h-full w-full flex-col overflow-hidden rounded-xl border bg-white text-left hover:bg-slate-50">
         {/* Same aspect-[16/9] box the main grid cards use (see StorePage) -
             the crop rect is chosen against THAT box, so matching it here is
             what makes the crop display correctly instead of squished. This
@@ -140,7 +140,7 @@ export function PassCard({
   const disabled = maxQty === 0 || !canRedeem || presenceBlocked || blockedToday;
 
   return (
-    <div className="flex h-full flex-col overflow-hidden rounded-xl border bg-white">
+    <div className="flex h-full flex-col overflow-hidden rounded-xl border bg-white hover:bg-slate-50">
       {/* Same aspect-[16/9] box the main grid cards use (see StorePage) -
           the crop rect is chosen against THAT box, so matching it here is
           what makes the crop display correctly instead of squished. This
