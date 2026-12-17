@@ -1,5 +1,27 @@
 @import 'tailwindcss';
 
+/* Tailwind 4 stopped giving buttons the hand cursor (its preflight leaves them
+   on the arrow), so anything clickable that did not carry its own cursor-pointer
+   looked dead on hover. One rule in the base layer restores it for everything
+   that can be clicked; it sits in a layer so a deliberate cursor-default /
+   cursor-none utility on a specific element still wins. */
+@layer base {
+  button:not(:disabled),
+  [role='button']:not([aria-disabled='true']),
+  [role='tab'],
+  a[href],
+  summary,
+  label[for],
+  select:not(:disabled),
+  input:is([type='checkbox'], [type='radio'], [type='range'], [type='file'], [type='color'], [type='button'], [type='submit']):not(:disabled) {
+    cursor: pointer;
+  }
+  button:disabled,
+  [aria-disabled='true'] {
+    cursor: default;
+  }
+}
+
 /* Space Grotesk (SIL OFL 1.1, see /fonts/OFL.txt), self-hosted so no device
    has to contact a third party to render the app. One variable font file per
    unicode subset covers weights 300-700. */
