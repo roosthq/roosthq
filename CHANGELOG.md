@@ -18,6 +18,11 @@ All notable changes to Roost HQ. Releases are git tags (`v0.1.0`); the default
   Locations moved from its own tab into the Family tab.
 
 ### Added
+- Kiosk tuning for slow screens: add `&perf=low` to a kiosk link for a light mode (no
+  shadows, no looping animation, plain cross-fade screensaver with no blurred backdrop),
+  and `&debug=1` for a corner readout of frame rate, slow frames, long tasks, memory and
+  whether the GPU is real or software-rendered. The screensaver clock also now redraws
+  once a minute instead of every second.
 - Photo screensaver. Owners and family managers can upload photos into albums
   (Settings > Displays > Screensaver photos) and set each display to play them as a
   slideshow when it goes idle. Per display: which albums, how long each photo stays up
@@ -46,6 +51,12 @@ All notable changes to Roost HQ. Releases are git tags (`v0.1.0`); the default
   them from Google Fonts, so opening Roost HQ no longer contacts Google.
 
 ### Fixed
+- Owner Settings > App updates could say "Update available" right after an update, because
+  it compared against the result of the last overnight check. It now re-checks whenever
+  that result disagrees with what is running, and decides "newer" from the commit history
+  (ancestry, then commit dates) instead of "different". Auto-install also no longer
+  replaces a build that is already past the latest release. Needs the updater container
+  rebuilt (`docker compose ... up -d --build updater`); until then it behaves as before.
 - In Learning, a stray tap could throw away the Redemption Round bonus question: "Skip the
   bonus question" sat right under Submit and skipped instantly. Skipping (and "No thanks" on
   the offer screen) now takes two taps, the first one only asks "are you sure?", and the

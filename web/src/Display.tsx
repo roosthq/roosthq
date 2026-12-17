@@ -62,6 +62,8 @@ import Modal from './Modal';
 import { parseLocalDate, useWeather } from './useWeather';
 import { dget, dpost, dpatch, displayToken as token } from './displayApi';
 import DropdownDetails from './DropdownDetails';
+import { debugOverlay } from './kioskPerf';
+const KioskDebug = lazyBoundary(() => import('./KioskDebug'));
 
 // A plain window.location.reload() is a NAVIGATION, not a guaranteed fresh
 // fetch - the browser (and, worse, Cloudflare's edge in front of the tunnel)
@@ -1643,6 +1645,7 @@ export default function Display() {
           </div>
         </div>
       )}
+      {debugOverlay && <KioskDebug />}
     </div>
   );
 }

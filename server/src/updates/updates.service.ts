@@ -35,6 +35,11 @@ interface CheckInfo {
   channel: 'stable' | 'latest';
   latest: string | null;
   shortLatest: string | null;
+  // From the updater's commit history: is latest really newer than what is
+  // running? null = it could not tell (fall back to "different").
+  newerThanCurrent: boolean | null;
+  latestDate: string | null;
+  currentDate: string | null;
 }
 interface JobStatus {
   inProgress: boolean;
@@ -117,12 +122,38 @@ export class UpdatesService {
   // which the panel just polls while an install is running.
   async status(actorId: string) {
     await this.assertOwner(actorId);
-    const settings = await this.settings();
+    let settings = await this.settings();
+    let updateAvailable: boolean | null = null; // null = use the cached comparison
     const [version, job] = await Promise.all([
       this.call<VersionInfo>('/version').catch(() => null),
       this.call<JobStatus>('/status').catch(() => null),
     ]);
-    return { version, job, settings: this.toClientSettings(settings) };
+
+    // The cached "latest" is only as fresh as the last check (often the
+    // overnight one). If the app was updated since - through this panel or by
+    // hand on the VM - the cache is older than the running version, and the
+    // panel would report "update available" for a version that is already
+    // behind us. Whenever the cache disagrees with what is running, ask the
+    // updater to re-check AND compare against the real commit history (ancestry,
+    // then commit dates), so "different" never gets mistaken for "newer". A
+    // failure just leaves the cached answer in place.
+    if (version && !job?.inProgress) {
+      const channel = settings.updateChannel === 'latest' ? 'latest' : 'stable';
+      const current = channel === 'stable' ? (version.tag ?? version.shortSha) : version.shortSha;
+      if (settings.lastKnownLatest && settings.lastKnownLatest !== current) {
+        try {
+          const info = await this.call<CheckInfo>(`/check?channel=${channel}`, { timeoutMs: 8_000 });
+          settings = await this.prisma.instanceSettings.update({
+            where: { id: 'singleton' },
+            data: { lastCheckedAt: new Date(), lastKnownLatest: info.shortLatest },
+          });
+          updateAvailable = info.newerThanCurrent;
+        } catch (e) {
+          this.logger.warn(`status: stale-cache re-check failed - ${(e as Error).message}`);
+        }
+      }
+    }
+    return { version, job, settings: this.toClientSettings(settings), updateAvailable };
   }
 
   async check(actorId: string) {
@@ -288,8 +319,10 @@ export class UpdatesService {
       return null;
     });
     const current = channel === 'stable' ? version?.tag : version?.shortSha;
-    if (current === info.shortLatest) {
-      this.logger.log(`autoCheckTick: already on ${current} - nothing to install`);
+    if (current === info.shortLatest || info.newerThanCurrent === false) {
+      // Includes "running build is already past the latest tag/commit" - never
+      // auto-install something older over a newer hand-deployed build.
+      this.logger.log(`autoCheckTick: already on or past ${info.shortLatest} (running ${current ?? 'unknown'}) - nothing to install`);
       return;
     }
 

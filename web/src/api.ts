@@ -228,6 +228,10 @@ export interface UpdateStatus {
   version: UpdateVersionInfo | null;
   job: UpdateJobStatus | null;
   settings: UpdateSettings;
+  // Set when the server just re-checked against the commit history: true only if
+  // the latest really is newer than what is running. null/absent = use the
+  // cached comparison.
+  updateAvailable?: boolean | null;
 }
 
 export type HolidayRuleInput = Omit<HolidayRule, 'id' | 'createdAt'>;

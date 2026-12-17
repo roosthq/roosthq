@@ -1510,3 +1510,22 @@ select option {
     column-gap: 1rem;
   }
 }
+
+/* Light mode (&perf=low on the kiosk URL, see kioskPerf.ts). On top of the flat
+   kiosk look above: no shadows at all (a hairline border keeps the panels
+   separated) and nothing that animates on a loop. */
+.perf-low .kiosk-mode *,
+.perf-low .kiosk-mode *::before,
+.perf-low .kiosk-mode *::after {
+  box-shadow: none !important;
+  text-shadow: none !important;
+}
+.perf-low .kiosk-mode .panel,
+.perf-low .kiosk-mode .card-nested,
+.perf-low .kiosk-mode .card-tinted {
+  border: 1px solid var(--border);
+}
+.perf-low .monster-glow,
+.perf-low .monster-egg-wobble {
+  animation: none !important;
+}

@@ -178,17 +178,54 @@ app.get('/version', async (req, res) => {
   }
 });
 
+// Is the remote's latest actually NEWER than what is running? "Different" is
+// not the same thing: the running build can be ahead of a cached or tagged
+// latest (a hand-deployed commit, a tag that lags main). Answered from the
+// repo's own history: ancestry first, commit dates when the two have diverged.
+// Returns null when it can't be worked out (fetch failed, unknown commit), and
+// the caller then falls back to plain "different".
+async function compareToHead(channel, branch, latest) {
+  if (!latest) return { newer: false, latestDate: null, currentDate: null };
+  try {
+    if (channel === 'latest') await execFileAsync('git', ['-C', REPO_PATH, 'fetch', REPO_URL, '--', branch], { timeout: 20_000 });
+    else await execFileAsync('git', ['-C', REPO_PATH, 'fetch', '--tags', REPO_URL], { timeout: 20_000 });
+    const latestCommit = channel === 'latest' ? latest : await git('rev-parse', `refs/tags/${latest}^{commit}`);
+    const head = await git('rev-parse', 'HEAD');
+    const latestDate = await git('log', '-1', '--format=%cI', latestCommit);
+    const currentDate = await git('log', '-1', '--format=%cI', head);
+    const isAncestor = async (a, b) => {
+      try {
+        await execFileAsync('git', ['-C', REPO_PATH, 'merge-base', '--is-ancestor', a, b], { timeout: 15_000 });
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    let newer;
+    if (latestCommit === head) newer = false;
+    else if (await isAncestor(head, latestCommit)) newer = true; // latest builds on what is running
+    else if (await isAncestor(latestCommit, head)) newer = false; // running is already past it
+    else newer = new Date(latestDate) > new Date(currentDate); // diverged: newer commit date wins
+    return { newer, latestDate, currentDate };
+  } catch {
+    return null;
+  }
+}
+
 app.get('/check', async (req, res) => {
   const channel = req.query.channel === 'latest' ? 'latest' : 'stable';
   const branch = req.query.branch || DEFAULT_BRANCH;
   try {
-    if (channel === 'latest') {
-      const sha = await latestOnBranch(REPO_URL, branch);
-      res.json({ channel, latest: sha, shortLatest: sha ? sha.slice(0, 7) : null });
-    } else {
-      const tag = await latestTag(REPO_URL);
-      res.json({ channel, latest: tag, shortLatest: tag });
-    }
+    const latest = channel === 'latest' ? await latestOnBranch(REPO_URL, branch) : await latestTag(REPO_URL);
+    const cmp = await compareToHead(channel, branch, latest);
+    res.json({
+      channel,
+      latest,
+      shortLatest: channel === 'latest' ? (latest ? latest.slice(0, 7) : null) : latest,
+      newerThanCurrent: cmp ? cmp.newer : null,
+      latestDate: cmp?.latestDate ?? null,
+      currentDate: cmp?.currentDate ?? null,
+    });
   } catch (e) {
     res.status(502).json({ message: e.message });
   }

@@ -143,7 +143,11 @@ export default function UpdatesPanel() {
   const { version, settings } = status;
   const currentLabel = version ? (settings.updateChannel === 'stable' ? version.tag ?? version.shortSha : version.shortSha) : '-';
   const latestAvailable = settings.lastKnownLatest;
-  const updateAvailable = !!latestAvailable && latestAvailable !== currentLabel;
+  const differs = !!latestAvailable && latestAvailable !== currentLabel;
+  // The server settles "different" vs "newer" from commit history; only fall
+  // back to plain "different" when it could not.
+  const updateAvailable = status.updateAvailable ?? differs;
+  const runningAhead = differs && status.updateAvailable === false;
 
   return (
     <div className="space-y-4 text-sm">
@@ -160,6 +164,7 @@ export default function UpdatesPanel() {
         <div className="text-right">
           <span className={`font-mono ${updateAvailable ? 'text-amber-600' : ''}`}>{latestAvailable ?? '-'}</span>
           {settings.lastCheckedAt && <p className="mt-0.5 text-xs text-slate-400">Checked {formatDateTime(settings.lastCheckedAt)}</p>}
+          {runningAhead && <p className="mt-0.5 text-xs text-slate-400">This install is already newer than that.</p>}
         </div>
       </div>
 
