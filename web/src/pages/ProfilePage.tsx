@@ -10,6 +10,7 @@ import { useDialog } from '../Dialog';
 import { formatDate, formatDateTime } from '../dateFormat';
 import { celebrate } from '../celebrate';
 import LucideIcon from '../LucideIcon';
+import AdjustPanel from '../AdjustPanel';
 import { usePaginatedList } from '../usePaginatedList';
 import LoadMoreButton from '../LoadMoreButton';
 import { formatTokenAmount } from '../TokenBadge';
@@ -171,10 +172,6 @@ export default function ProfilePage({
   useEffect(() => {
     if (levelUpTo !== null) celebrate(undefined, 'levelUp');
   }, [levelUpTo]);
-  const [delta, setDelta] = useState(0);
-  const [reason, setReason] = useState('');
-  const [freezeDelta, setFreezeDelta] = useState(0);
-  const [freezeReason, setFreezeReason] = useState('');
 
   // The merged "what happened" timeline (tokens, awards, purchases, streak
   // freezes) - a plain browsable list, nothing else on this page does math
@@ -269,20 +266,17 @@ export default function ProfilePage({
   const spent = Math.round((spentBy[targetId] ?? ledgerSpent) / currentTokenValueUsd);
   const choresDone = ledger.filter((l) => l.type === 'CHORE').length;
 
-  async function adjust(sign: 1 | -1) {
-    if (!delta || !reason.trim()) return;
-    await api.adjustTokens({ userId: targetId, delta: sign * Math.abs(delta), reason: reason.trim() });
-    setDelta(0);
-    setReason('');
-    await refresh();
-    await activityPage.reload();
-  }
-
-  async function adjustFreeze(sign: 1 | -1) {
-    if (!freezeDelta || !freezeReason.trim()) return;
-    await api.adjustStreakFreeze(targetId, sign * Math.abs(freezeDelta), freezeReason.trim());
-    setFreezeDelta(0);
-    setFreezeReason('');
+  // The unified Give/Take panel's one handler: tokens or the person-level
+  // freeze bank. Failures (tokens turned off for them, feature off) are
+  // shown, not swallowed.
+  async function adjustItem(kind: 'tokens' | 'freeze', delta: number, reason: string) {
+    try {
+      if (kind === 'tokens') await api.adjustTokens({ userId: targetId, delta, reason });
+      else await api.adjustStreakFreeze(targetId, delta, reason);
+    } catch (e) {
+      await alert((e as Error).message || 'Could not save that');
+      return;
+    }
     await refresh();
     await activityPage.reload();
   }
@@ -533,69 +527,17 @@ export default function ProfilePage({
 
       {awardDetail && <AwardHistoryModal award={awardDetail} onClose={() => setAwardDetail(null)} />}
 
-      {isAdult && !tokensOff && (
-        <section className="mt-6 rounded border bg-white p-3">
-          <h3 className="text-sm font-semibold">Adjust {tokenName}</h3>
-          <div className="mt-2 flex flex-wrap items-center gap-2">
-            <input
-              type="number"
-              min={0}
-              value={delta}
-              onChange={(e) => setDelta(Number(e.target.value))}
-              onFocus={(e) => e.target.select()}
-              className="w-24 rounded border px-2 py-1 text-sm"
-              placeholder="amount"
-            />
-            <input
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
-              className="flex-1 rounded border px-2 py-1 text-sm"
-              placeholder="Reason (required)"
-            />
-            <button onClick={() => adjust(1)} className="rounded bg-green-600 px-3 py-1 text-sm text-white hover:bg-green-500">
-              Award
-            </button>
-            <button onClick={() => adjust(-1)} className="rounded bg-red-600 px-3 py-1 text-sm text-white hover:bg-red-500">
-              Subtract
-            </button>
-          </div>
-          <p className="mt-1 text-xs text-slate-400">Use for bonuses, penalties, or reconciling physical tokens.</p>
-        </section>
-      )}
-
-      {/* Silent give/take, same shape as Adjust {tokenName} above but for the
-          person-level freeze bank (StreakFreezeService) - separate from
-          whatever a chore's own milestone-earned bank is doing. */}
-      {isAdult && familyFeatureEnabled(family, 'streakFreeze') && (
-        <section className="mt-6 rounded border bg-white p-3">
-          <h3 className="text-sm font-semibold">Adjust streak freezes</h3>
-          <div className="mt-2 flex flex-wrap items-center gap-2">
-            <input
-              type="number"
-              min={0}
-              value={freezeDelta}
-              onChange={(e) => setFreezeDelta(Number(e.target.value))}
-              onFocus={(e) => e.target.select()}
-              className="w-24 rounded border px-2 py-1 text-sm"
-              placeholder="amount"
-            />
-            <input
-              value={freezeReason}
-              onChange={(e) => setFreezeReason(e.target.value)}
-              className="flex-1 rounded border px-2 py-1 text-sm"
-              placeholder="Reason (required)"
-            />
-            <button onClick={() => adjustFreeze(1)} className="rounded bg-green-600 px-3 py-1 text-sm text-white hover:bg-green-500">
-              Give
-            </button>
-            <button onClick={() => adjustFreeze(-1)} className="rounded bg-red-600 px-3 py-1 text-sm text-white hover:bg-red-500">
-              Take back
-            </button>
-          </div>
-          <p className="mt-1 text-xs text-slate-400">
-            🧊 A wildcard that protects their next missed chore - independent of any freeze a chore's own streak has already banked.
-          </p>
-        </section>
+      {isAdult && (!tokensOff || familyFeatureEnabled(family, 'streakFreeze')) && (
+        <AdjustPanel
+          name={name}
+          tokenName={tokenName}
+          tokenIcon={tokenIcon}
+          tokensAvailable={!tokensOff}
+          freezesAvailable={familyFeatureEnabled(family, 'streakFreeze')}
+          balance={balance}
+          freezeBank={member?.bonusStreakFreezes ?? 0}
+          onAdjust={adjustItem}
+        />
       )}
 
       <section className="mt-6">

@@ -24,6 +24,14 @@ All notable changes to Roost HQ. Releases are git tags (`v0.1.0`); the default
   also reverses the change to their freeze count. A freeze a chore already used cannot be deleted,
   and a freeze that came with an award is removed by removing the award.
 
+### Changed
+- The chores list is now collapsible by person. Your own list (and your Today group) starts open,
+  everyone else's is closed with a count and a "waiting" badge. If none of the groups are yours,
+  they all start open.
+- On a profile, "Adjust tokens" and "Adjust streak freezes" are one "Give or take away" panel: pick
+  tokens or streak freezes (with icons and current balances), pick give or take away, set the amount,
+  add a reason, and see the before and after before pressing the button.
+
 ### Added
 - Evening "mark your chores" reminder (off by default; turn it on in Settings, Features, Chores, and
   pick a time). Once a day, if chores are still open, each person gets a notification listing

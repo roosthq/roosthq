@@ -1309,10 +1309,19 @@ function ChoresPanel({
       ) : (
         <div className="mt-4 space-y-5">
           {groups.map((g) => (
-            <div key={g.key}>
-              <h3 className="text-sm font-semibold text-slate-500">{g.label}</h3>
-              <ul className="mt-2 space-y-3">{g.rows.map(renderRow)}</ul>
-            </div>
+            <ChoreGroup
+              key={g.key}
+              label={g.label}
+              count={g.rows.length}
+              waiting={g.rows.filter((r) => r.active?.status === 'PENDING').length}
+              // The viewer's own list (and their "Today" bucket) starts open.
+              // If nothing here is theirs (an adult who only manages), start
+              // everything open, as before, rather than a page of closed bars.
+              defaultOpen={g.key === 'TODAY' || g.key === me.id || !groups.some((x) => x.key === me.id || x.key === 'TODAY')}
+              forceOpen={!!personFilter && g.key === personFilter}
+            >
+              {g.rows.map(renderRow)}
+            </ChoreGroup>
           ))}
           {groups.length === 0 && <p className="text-sm text-slate-400">No {chorePlural.toLowerCase()} yet.</p>}
         </div>
@@ -1395,6 +1404,57 @@ function ChoresPanel({
         />
       )}
     </section>
+  );
+}
+
+// One person's block of chores on the list. Header is the whole-row toggle;
+// the body stays mounted while closed (hidden) so nothing resets.
+function ChoreGroup({
+  label,
+  count,
+  waiting,
+  defaultOpen,
+  forceOpen,
+  children,
+}: {
+  label: ReactNode;
+  count: number;
+  waiting: number;
+  defaultOpen: boolean;
+  forceOpen: boolean;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
+  // Picking someone in the "Person" filter should show their list, not a closed bar.
+  useEffect(() => {
+    if (forceOpen) setOpen(true);
+  }, [forceOpen]);
+  return (
+    <div>
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        className="flex min-h-[44px] w-full items-center gap-2 rounded-lg border bg-white px-3 py-2 text-left shadow-sm"
+      >
+        <svg
+          width="18"
+          height="18"
+          viewBox="0 0 20 20"
+          aria-hidden="true"
+          className="shrink-0 text-slate-400 transition-transform"
+          style={{ transform: open ? 'rotate(0deg)' : 'rotate(-90deg)' }}
+        >
+          <path d="M5 7.5l5 5 5-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+        <span className="min-w-0 flex-1 truncate text-sm font-semibold text-slate-600">{label}</span>
+        {waiting > 0 && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-700">{waiting} waiting</span>}
+        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-500">{count}</span>
+      </button>
+      <ul className="mt-2 space-y-3" hidden={!open}>
+        {children}
+      </ul>
+    </div>
   );
 }
 
