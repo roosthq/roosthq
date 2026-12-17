@@ -1500,6 +1500,13 @@ select option {
 .kiosk-page .cal-slide-prev {
   animation: none;
 }
+/* The profile list (chores, prizes, games, learning) is a tall scroller. Without
+   its own compositor layer the Pi 4's GPU re-rasterizes tiles on every scroll
+   step (measured: 3.4 s of raster time per 6 scrolls, 21-28 FPS). Promoting it
+   rasterizes the content once and scrolls the texture: 71 ms, same scrolling. */
+.kiosk-scroll {
+  will-change: transform;
+}
 .kiosk-mode .hover\:bg-slate-700:hover,
 .kiosk-mode .hover\:bg-slate-700:active {
   transform: none;

@@ -1204,7 +1204,7 @@ export default function Display() {
                     <StickerShelf userId={active.user.id} kioskToken={active.token} refreshKey={learningSubject} onOpen={() => setStickerBookOpen(true)} />
                   </div>
                 )}
-                <div className="mt-3 min-h-0 flex-1 space-y-4 overflow-y-auto" style={{ touchAction: 'pan-y' }}>
+                <div className="kiosk-scroll mt-3 min-h-0 flex-1 space-y-4 overflow-y-auto" style={{ touchAction: 'pan-y' }}>
                   {isAdult && kioskChoreClient && kioskPrizeClient && (
                     <PendingPanel
                       chores={chores}
@@ -1303,7 +1303,7 @@ export default function Display() {
             ) : (
               <>
                 <span className="shrink-0 text-sm text-slate-500">Tap your photo:</span>
-                <div className="mt-2 min-h-0 flex-1 space-y-1.5 overflow-y-auto" style={{ touchAction: 'pan-y' }}>
+                <div className="kiosk-scroll mt-2 min-h-0 flex-1 space-y-1.5 overflow-y-auto" style={{ touchAction: 'pan-y' }}>
                   {members.map((m) => {
                     // #9 - grayed doesn't block the tap (forcing a phone/app
                     // just to flip a status back would be worse than the
