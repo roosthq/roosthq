@@ -29,6 +29,11 @@ services:
     # in MySQL (so in the nightly dump); the image files are NOT - see DEPLOY.md.
     volumes: !override
       - screensaver_data:/data/screensaver
+      # Optional: a folder on the VM the screensaver can copy photos from
+      # (Settings, Displays, Screensaver photos, "Photos from a folder"). Read
+      # only. Drop pictures here from a NAS, Syncthing or a plain copy. Set
+      # SCREENSAVER_IMPORT_PATH in .env to use a different folder.
+      - ${SCREENSAVER_IMPORT_PATH:-./screensaver-import}:/import:ro
     ports: !override
       - "127.0.0.1:3000:3000"
     # UPDATER_URL's default (bare service name, no override needed in most
@@ -39,6 +44,7 @@ services:
       UPDATER_URL: ${UPDATER_URL:-http://updater:4100}
       UPDATE_SHARED_SECRET: ${UPDATE_SHARED_SECRET}
       SCREENSAVER_DIR: /data/screensaver
+      SCREENSAVER_IMPORT_DIR: /import
 
   # Explicitly re-target `runtime` - compose deep-merges the `build:` mapping
   # across files rather than replacing it wholesale, so leaving `target` out

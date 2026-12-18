@@ -1,8 +1,10 @@
 import { Module } from '@nestjs/common';
 import { DisplayController } from './display.controller';
 import { DisplaysController } from './displays.controller';
-import { ScreensaverAdminController, ScreensaverDisplayController } from './screensaver.controller';
+import { PhotoDropController, ScreensaverAdminController, ScreensaverDisplayController } from './screensaver.controller';
 import { ScreensaverService } from './screensaver.service';
+import { ScreensaverLinksService } from './screensaver-links.service';
+import { ScreensaverSourcesService } from './screensaver-sources.service';
 import { DisplayService } from './display.service';
 import { DisplaysService } from './displays.service';
 import { DisplayEventsModule } from './display-events.module';
@@ -32,13 +34,15 @@ import { IconsModule } from '../icons/icons.module';
     SoundsModule,
     IconsModule,
   ],
-  controllers: [DisplayController, DisplaysController, ScreensaverAdminController, ScreensaverDisplayController],
+  controllers: [DisplayController, DisplaysController, ScreensaverAdminController, ScreensaverDisplayController, PhotoDropController],
   providers: [
     DisplayService,
     DisplaysService,
     DisplayTokenService,
     DisplayOrUserGuard,
     ScreensaverService,
+    ScreensaverLinksService,
+    ScreensaverSourcesService,
     CalendarsService,
     GoogleService,
     PrismaService,

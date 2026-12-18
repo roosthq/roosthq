@@ -219,6 +219,18 @@ export class ScreensaverService {
     dto: { albumId?: string | null; kind?: string; image: string; thumb?: string; takenAt?: string | null },
   ): Promise<PhotoDto> {
     await this.assertManager(actorId);
+    return this.addPhotoUnchecked(familyId, actorId, dto);
+  }
+
+  // Same as addPhoto without the "is this person a manager" check, for callers
+  // that have their own authority: a phone-upload link a manager created.
+  async addPhotoUnchecked(
+    familyId: string,
+    createdById: string,
+    dto: { albumId?: string | null; kind?: string; image: string; thumb?: string; takenAt?: string | null },
+    origin?: { source: string; sourceRef: string },
+  ): Promise<PhotoDto> {
+    const actorId = createdById;
     const kind = dto.kind === 'BACKGROUND' ? 'BACKGROUND' : 'PHOTO';
     let albumId: string | null = null;
     if (kind === 'PHOTO') {
@@ -227,14 +239,6 @@ export class ScreensaverService {
       if (!album) throw new NotFoundException('Album not found');
       albumId = album.id;
     }
-    const cap = kind === 'PHOTO' ? MAX_PHOTOS : MAX_BACKGROUNDS;
-    const have = await this.prisma.screensaverPhoto.count({ where: { familyId, kind } });
-    if (have >= cap) {
-      throw new BadRequestException(
-        kind === 'PHOTO' ? `The photo library is full (${MAX_PHOTOS} photos). Remove some first.` : `You can keep up to ${MAX_BACKGROUNDS} background images. Remove one first.`,
-      );
-    }
-
     const main = decodeJpegDataUri(dto.image, MAX_IMAGE_BYTES, 'The photo');
     const thumb = dto.thumb ? decodeJpegDataUri(dto.thumb, MAX_THUMB_BYTES, 'The thumbnail') : null;
     let takenAt: Date | null = null;
@@ -243,14 +247,65 @@ export class ScreensaverService {
       // Plausible-date guard: a camera with a dead clock battery reports 1970.
       if (!Number.isNaN(d.getTime()) && d.getFullYear() >= 1990 && d.getTime() <= Date.now() + 86_400_000) takenAt = d;
     }
+    return this.storePhoto(familyId, actorId, {
+      albumId,
+      kind,
+      main: main.buf,
+      width: main.width,
+      height: main.height,
+      thumb: thumb?.buf ?? null,
+      takenAt,
+      source: origin?.source,
+      sourceRef: origin?.sourceRef,
+    });
+  }
 
+  // The one place a photo becomes a row plus files, whoever is sending it: the
+  // Settings page, a phone link, or a sync from Immich or a folder. The caller
+  // has already checked who may do this and that the album is the family's.
+  async storePhoto(
+    familyId: string,
+    createdById: string,
+    p: {
+      albumId: string | null;
+      kind: 'PHOTO' | 'BACKGROUND';
+      main: Buffer;
+      width: number;
+      height: number;
+      thumb: Buffer | null;
+      takenAt: Date | null;
+      source?: string;
+      sourceRef?: string | null;
+      externalId?: string | null;
+    },
+  ): Promise<PhotoDto> {
+    const cap = p.kind === 'PHOTO' ? MAX_PHOTOS : MAX_BACKGROUNDS;
+    const have = await this.prisma.screensaverPhoto.count({ where: { familyId, kind: p.kind } });
+    if (have >= cap) {
+      throw new BadRequestException(
+        p.kind === 'PHOTO' ? `The photo library is full (${MAX_PHOTOS} photos). Remove some first.` : `You can keep up to ${MAX_BACKGROUNDS} background images. Remove one first.`,
+      );
+    }
     const row = await this.prisma.screensaverPhoto.create({
-      data: { familyId, albumId, kind, mime: 'image/jpeg', width: main.width, height: main.height, bytes: main.buf.length, takenAt, createdById: actorId },
+      data: {
+        familyId,
+        albumId: p.albumId,
+        kind: p.kind,
+        mime: 'image/jpeg',
+        width: p.width,
+        height: p.height,
+        bytes: p.main.length,
+        takenAt: p.takenAt,
+        createdById,
+        source: p.source ?? 'UPLOAD',
+        sourceRef: p.sourceRef ?? null,
+        externalId: p.externalId ?? null,
+      },
       select: PHOTO_SELECT,
     });
     try {
-      await this.writeFile(this.filePath(familyId, row.id), main.buf);
-      if (thumb) await this.writeFile(this.filePath(familyId, row.id, true), thumb.buf);
+      await this.writeFile(this.filePath(familyId, row.id), p.main);
+      if (p.thumb) await this.writeFile(this.filePath(familyId, row.id, true), p.thumb);
     } catch (e) {
       // Row without a file would 404 forever on the kiosk - undo it.
       await this.prisma.screensaverPhoto.delete({ where: { id: row.id } }).catch(() => undefined);
@@ -259,6 +314,14 @@ export class ScreensaverService {
       throw new BadRequestException('Could not save that photo on the server');
     }
     return row;
+  }
+
+  // Removes photos (rows and files) without the manager check: used by syncs
+  // that drop what vanished at the origin, and by deleting a source.
+  async removePhotosInternal(familyId: string, ids: string[]) {
+    if (!ids.length) return;
+    await this.prisma.screensaverPhoto.deleteMany({ where: { familyId, id: { in: ids } } });
+    for (const id of ids) await this.removeFiles(familyId, id);
   }
 
   async removePhoto(familyId: string, actorId: string, id: string) {

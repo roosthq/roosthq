@@ -19,6 +19,7 @@ import IconsTab from './IconsTab';
 import { useDialog } from '../Dialog';
 import Collapsible, { SettingsSection } from '../Collapsible';
 import { ScreensaverLibraryManager, ScreensaverLook } from '../ScreensaverSettings';
+import { ScreensaverSources } from '../ScreensaverSources';
 import { resizeImageFile } from '../Prize';
 
 type TabId = 'features' | 'family' | 'calendars' | 'displays' | 'icons';
@@ -147,6 +148,9 @@ export default function SettingsPage({ me }: { me: Me }) {
               help="Photos a display can play as a slideshow when it goes idle. Each display chooses its albums, order and timing under its own Screensaver group above."
             >
               <ScreensaverLibraryManager />
+              <div className="mt-4">
+                <ScreensaverSources />
+              </div>
             </SettingsSection>
             <SettingsSection title="Kiosk links" hint="Mint or revoke the links a wall screen opens" help="Mint or revoke the bearer-token links a physical kiosk actually opens.">
               <DisplayAccess />

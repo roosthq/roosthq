@@ -352,6 +352,19 @@ docker run --rm -v roost-hq_screensaver_data:/data -v "$PWD":/out alpine tar czf
 (The volume is named `<project>_screensaver_data`; check `docker volume ls` if yours differs.)
 A restored database whose photo files are missing just shows those photos as gaps - nothing breaks.
 
+**Photos from a folder.** The server can copy pictures from a folder on the VM into a
+screensaver album. The prod compose file mounts `./screensaver-import` (next to
+`docker-compose.yml`, or the path in `SCREENSAVER_IMPORT_PATH` in `.env`) read-only at
+`/import`. Put pictures in it, or in sub-folders of it, from a NAS share, Syncthing,
+Nextcloud, or just `scp`. Then in Settings, Displays, "Screensaver photos", add a source
+of type "Folder" and pick the folder. It checks every 30 minutes; "Sync now" does it at
+once. Pictures are resized to 1920 pixels on the way in; your originals are never changed.
+Supported: JPEG, PNG, WebP, GIF, TIFF, AVIF. (Phone HEIC files are not; export them as JPEG.)
+Pictures you delete from the folder disappear from the screensaver on the next sync. The
+screensaver keeps its own resized copies, so a lost folder does not lose them at once, but a
+sync that finds the folder completely empty leaves them alone rather than clearing everything
+(a share that is not mounted looks the same as an empty folder).
+
 **Reminders:**
 - No router ports are opened - all traffic comes through the tunnel. Don't port-forward.
 - Don't change `SESSION_SECRET` / `TOKEN_ENCRYPTION_KEY` after launch (it logs everyone

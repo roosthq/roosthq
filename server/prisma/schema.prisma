@@ -123,71 +123,73 @@ enum RedemptionStatus {
 // ---------- Tenant & people ----------
 
 model Family {
-  id                  String   @id @default(cuid())
-  name                String
-  tokenName           String   @default("Tokens") // what the family calls their reward currency
-  tokenIcon           String   @default("coins") // Lucide icon name (lucideData.ts) shown alongside the reward currency - NOT a raw emoji; LucideIcon/AppIcon render a name, and a stray "🪙" here (this field's value before the icon migration) silently renders nothing
-  tokenValueUsd       Float    @default(1) // $ value of one token, for auto-suggesting prize costs - changing this via the rescale flow (PLANNING.md §17) scales every token-denominated number in the family to match
-  choreWord           String   @default("Chore") // singular; family can rename e.g. "Quest" to de-emphasize chore-as-chore
+  id                    String   @id @default(cuid())
+  name                  String
+  tokenName             String   @default("Tokens") // what the family calls their reward currency
+  tokenIcon             String   @default("coins") // Lucide icon name (lucideData.ts) shown alongside the reward currency - NOT a raw emoji; LucideIcon/AppIcon render a name, and a stray "🪙" here (this field's value before the icon migration) silently renders nothing
+  tokenValueUsd         Float    @default(1) // $ value of one token, for auto-suggesting prize costs - changing this via the rescale flow (PLANNING.md §17) scales every token-denominated number in the family to match
+  choreWord             String   @default("Chore") // singular; family can rename e.g. "Quest" to de-emphasize chore-as-chore
   // Chore-streak milestone bonus wheel's reward range - was a hardcoded
   // 1..5 literal in chores.service.ts until PLANNING.md §17 made it a real
   // field so a token rescale has something to multiply. Defaults preserve
   // that exact previous behavior for any family that never rescales.
-  streakWheelMin      Int      @default(1)
-  streakWheelMax      Int      @default(5)
+  streakWheelMin        Int      @default(1)
+  streakWheelMax        Int      @default(5)
   // Which reveal game plays for a streak-bonus win - one of GAME_TYPES
   // (reward-games.service.ts), or null = "surprise me" (random each time,
   // the original/default behavior). Same convention as Award.poolGameType.
-  streakWheelGameType String?
+  streakWheelGameType   String?
   // Evening "mark your chores" reminder (chore-reminders.service.ts). Off until a
   // family turns it on. choreReminderLastDate (YYYY-MM-DD in the family timezone)
   // is the day it last fired, so a restart or a second server never double-sends.
-  choreReminderEnabled  Boolean @default(false)
-  choreReminderTime     String  @default("19:30") // HH:MM, family timezone
+  choreReminderEnabled  Boolean  @default(false)
+  choreReminderTime     String   @default("19:30") // HH:MM, family timezone
   choreReminderLastDate String?
   // Family-level feature kill-switches (FEATURE_TREE in web/src/api.ts).
   // Stored as the DISABLED list so brand-new features default to ON for
   // every family without a migration backfill.
-  disabledFeatures    Json     @default("[]")
+  disabledFeatures      Json     @default("[]")
   // Which sound plays for which action slot (celebrate.ts on the client) -
   // { [slot: string]: { type: 'builtin', id: string } | { type: 'custom', id: string } }.
   // A slot with no entry falls back to the default built-in chime. Owner/
   // family-manager only to edit; family-wide, no per-person override.
-  soundAssignments    Json     @default("{}")
+  soundAssignments      Json     @default("{}")
   // #8 - roughly how often (in days) an eligible kid should get a surprise
   // reward game on average; the daily cron rolls 1-in-N odds per kid per
   // day rather than a fixed calendar date, so it stays genuinely surprising.
-  surpriseRewardDays  Int      @default(30)
-  createdAt           DateTime @default(now())
+  surpriseRewardDays    Int      @default(30)
+  createdAt             DateTime @default(now())
 
-  users            User[]
-  locations        Location[]
-  calendars        Calendar[]
-  localCalendars   LocalCalendar[]
-  chores           Chore[]
-  prizes           Prize[]
-  rules            Rule[]
-  awards           Award[]
-  displaySettings  DisplaySettings?
-  displayTokens    DisplayToken[]
-  displayConfigs   DisplayConfig[]
-  invites          FamilyInvite[]
-  mealPlans        MealPlan[]
-  eatOutPlaces     EatOutPlace[]
-  rewardGames      RewardGame[]
-  groceryItems     GroceryItem[]
-  countdowns       Countdown[]
-  announcements    Announcement[]
-  notifications    Notification[]
-  customSounds     CustomSound[]
-  slotIcons        FamilySlotIcon[]
-  tokenScaleEvents TokenScaleEvent[]
-  miniGames        MiniGame[]
-  publishedMiniGames PublishedMiniGame[]
+  users                 User[]
+  locations             Location[]
+  calendars             Calendar[]
+  localCalendars        LocalCalendar[]
+  chores                Chore[]
+  prizes                Prize[]
+  rules                 Rule[]
+  awards                Award[]
+  displaySettings       DisplaySettings?
+  displayTokens         DisplayToken[]
+  displayConfigs        DisplayConfig[]
+  invites               FamilyInvite[]
+  mealPlans             MealPlan[]
+  eatOutPlaces          EatOutPlace[]
+  rewardGames           RewardGame[]
+  groceryItems          GroceryItem[]
+  countdowns            Countdown[]
+  announcements         Announcement[]
+  notifications         Notification[]
+  customSounds          CustomSound[]
+  slotIcons             FamilySlotIcon[]
+  tokenScaleEvents      TokenScaleEvent[]
+  miniGames             MiniGame[]
+  publishedMiniGames    PublishedMiniGame[]
   learningGamesSettings LearningGamesSettings?
   choreBonusSettings    ChoreBonusSettings?
   screensaverAlbums     ScreensaverAlbum[]
   screensaverPhotos     ScreensaverPhoto[]
+  screensaverLinks      ScreensaverUploadLink[]
+  screensaverSources    ScreensaverSource[]
 }
 
 // ---------- Screensaver photo gallery ----------
@@ -202,29 +204,84 @@ model ScreensaverAlbum {
   name      String
   createdAt DateTime @default(now())
 
-  family Family             @relation(fields: [familyId], references: [id], onDelete: Cascade)
-  photos ScreensaverPhoto[]
+  family      Family                  @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  photos      ScreensaverPhoto[]
+  uploadLinks ScreensaverUploadLink[]
+  sources     ScreensaverSource[]
 
   @@index([familyId])
 }
 
 model ScreensaverPhoto {
-  id          String   @id @default(cuid())
+  id          String    @id @default(cuid())
   familyId    String
   albumId     String? // null for a BACKGROUND image (not part of any slideshow)
-  kind        String   @default("PHOTO") // PHOTO | BACKGROUND
+  kind        String    @default("PHOTO") // PHOTO | BACKGROUND
   mime        String // image/jpeg - the client re-encodes everything to JPEG
   width       Int
   height      Int
   bytes       Int
   takenAt     DateTime? // from the original file's date when the browser knew it; drives "in order taken"
   createdById String
-  createdAt   DateTime @default(now())
+  createdAt   DateTime  @default(now())
+  // Where the picture came from: UPLOAD (Settings), PHONE (a phone-upload link),
+  // IMMICH or FOLDER (a ScreensaverSource keeps these in step with its origin).
+  // sourceRef is the link or source id; externalId identifies the picture at the
+  // origin, so a sync adds only what is new and removes only what vanished.
+  source      String    @default("UPLOAD")
+  sourceRef   String?
+  externalId  String?
 
   family Family            @relation(fields: [familyId], references: [id], onDelete: Cascade)
   album  ScreensaverAlbum? @relation(fields: [albumId], references: [id], onDelete: Cascade)
 
   @@index([familyId, kind])
+  @@index([albumId])
+  @@index([familyId, source, sourceRef])
+}
+
+// A link a phone opens (usually from a QR code) to send photos straight into one
+// album with no sign-in. Only a hash of the secret is kept, it expires, and it can
+// be turned off any time.
+model ScreensaverUploadLink {
+  id          String    @id @default(cuid())
+  familyId    String
+  albumId     String
+  tokenHash   String    @unique
+  expiresAt   DateTime
+  revokedAt   DateTime?
+  uploadCount Int       @default(0)
+  createdById String
+  createdAt   DateTime  @default(now())
+
+  family Family           @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  album  ScreensaverAlbum @relation(fields: [albumId], references: [id], onDelete: Cascade)
+
+  @@index([familyId])
+  @@index([albumId])
+}
+
+// Keeps one album in step with somewhere else: an Immich album, or a folder
+// inside the server's import directory. Photos it brings in are ScreensaverPhoto
+// rows with source = type and sourceRef = this id.
+model ScreensaverSource {
+  id              String    @id @default(cuid())
+  familyId        String
+  albumId         String // the screensaver album the pictures land in
+  type            String // IMMICH | FOLDER
+  name            String
+  baseUrl         String? // IMMICH: the server address
+  apiKeyEnc       String?   @db.Text // IMMICH: API key, encrypted like Google tokens
+  externalAlbumId String? // IMMICH: the album id there. FOLDER: the sub-folder ("" = the top folder)
+  lastSyncAt      DateTime?
+  lastStatus      String?   @db.Text
+  createdById     String
+  createdAt       DateTime  @default(now())
+
+  family Family           @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  album  ScreensaverAlbum @relation(fields: [albumId], references: [id], onDelete: Cascade)
+
+  @@index([familyId])
   @@index([albumId])
 }
 
@@ -527,48 +584,48 @@ model User {
   presenceLocationId  String?
   presenceUpdatedAt   DateTime?
 
-  presenceLocation          Location?            @relation("UserPresenceLocation", fields: [presenceLocationId], references: [id], onDelete: SetNull)
-  presenceLogs              PresenceLog[]        @relation("PresenceLogUser")
-  presenceLogsSet           PresenceLog[]        @relation("PresenceLogSetBy")
-  family                    Family               @relation(fields: [familyId], references: [id], onDelete: Cascade)
-  locations                 UserLocation[]
-  googleAccounts            GoogleAccount[]
-  calendarShares            CalendarShare[]
-  calendarColors            UserCalendarColor[]
-  choreAssignments          ChoreAssignee[]
-  createdChores             Chore[]              @relation("ChoreCreatedBy")
-  ledgerEntries             TokenLedger[]        @relation("LedgerUser")
-  ledgerCreated             TokenLedger[]        @relation("LedgerCreatedBy")
-  streakFreezeLedger        StreakFreezeLedger[] @relation("StreakFreezeLedgerUser")
-  streakFreezeLedgerCreated StreakFreezeLedger[] @relation("StreakFreezeLedgerCreatedBy")
-  tokenScaleEventsCreated   TokenScaleEvent[]
-  prizeAssigns              PrizeAssignment[]
-  redemptions               Redemption[]
-  createdPrizes             Prize[]              @relation("PrizeCreatedBy")
-  suggestedPrizes           Prize[]              @relation("PrizeSuggestedBy")
-  rulesForMe                Rule[]               @relation("RuleTarget")
-  rulesCreated              Rule[]               @relation("RuleCreatedBy")
-  createdAwards             Award[]              @relation("AwardCreatedBy")
-  awardsReceived            AwardGrant[]         @relation("AwardGrantUser")
-  rewardGames               RewardGame[]         @relation("RewardGameUser")
-  awardsGranted             AwardGrant[]         @relation("AwardGrantedBy")
-  approvedChores            ChoreInstance[]      @relation("ChoreInstanceApprovedBy")
-  approvedRedemptions       Redemption[]         @relation("RedemptionApprovedBy")
-  createdLocalCalendars     LocalCalendar[]      @relation("LocalCalendarCreatedBy")
-  createdLocalEvents        LocalEvent[]         @relation("LocalEventCreatedBy")
-  passwordResetTokens       PasswordResetToken[]
-  notifications             Notification[]
-  pushSubscriptions         PushSubscription[]
-  createdMiniGames          MiniGame[]           @relation("MiniGameCreatedBy")
-  miniGamesReceived         MiniGameGrant[]       @relation("MiniGameGrantUser")
-  miniGamesGranted          MiniGameGrant[]       @relation("MiniGameGrantedBy")
-  createdPublishedMiniGames PublishedMiniGame[]   @relation("PublishedMiniGameCreatedBy")
-  miniGamePurchases         MiniGamePurchase[]    @relation("MiniGamePurchaseUser")
-  eduGrades                 UserSubjectGrade[]    @relation("EduGradeUser")
-  eduGradesSet              UserSubjectGrade[]    @relation("EduGradeSetBy")
-  eduSessions               EduSession[]          @relation("EduSessionUser")
-  eduProgress               EduQuestionProgress[] @relation("EduProgressUser")
-  eduMonsterFriends         EduMonsterFriend[]    @relation("EduMonsterFriendUser")
+  presenceLocation             Location?               @relation("UserPresenceLocation", fields: [presenceLocationId], references: [id], onDelete: SetNull)
+  presenceLogs                 PresenceLog[]           @relation("PresenceLogUser")
+  presenceLogsSet              PresenceLog[]           @relation("PresenceLogSetBy")
+  family                       Family                  @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  locations                    UserLocation[]
+  googleAccounts               GoogleAccount[]
+  calendarShares               CalendarShare[]
+  calendarColors               UserCalendarColor[]
+  choreAssignments             ChoreAssignee[]
+  createdChores                Chore[]                 @relation("ChoreCreatedBy")
+  ledgerEntries                TokenLedger[]           @relation("LedgerUser")
+  ledgerCreated                TokenLedger[]           @relation("LedgerCreatedBy")
+  streakFreezeLedger           StreakFreezeLedger[]    @relation("StreakFreezeLedgerUser")
+  streakFreezeLedgerCreated    StreakFreezeLedger[]    @relation("StreakFreezeLedgerCreatedBy")
+  tokenScaleEventsCreated      TokenScaleEvent[]
+  prizeAssigns                 PrizeAssignment[]
+  redemptions                  Redemption[]
+  createdPrizes                Prize[]                 @relation("PrizeCreatedBy")
+  suggestedPrizes              Prize[]                 @relation("PrizeSuggestedBy")
+  rulesForMe                   Rule[]                  @relation("RuleTarget")
+  rulesCreated                 Rule[]                  @relation("RuleCreatedBy")
+  createdAwards                Award[]                 @relation("AwardCreatedBy")
+  awardsReceived               AwardGrant[]            @relation("AwardGrantUser")
+  rewardGames                  RewardGame[]            @relation("RewardGameUser")
+  awardsGranted                AwardGrant[]            @relation("AwardGrantedBy")
+  approvedChores               ChoreInstance[]         @relation("ChoreInstanceApprovedBy")
+  approvedRedemptions          Redemption[]            @relation("RedemptionApprovedBy")
+  createdLocalCalendars        LocalCalendar[]         @relation("LocalCalendarCreatedBy")
+  createdLocalEvents           LocalEvent[]            @relation("LocalEventCreatedBy")
+  passwordResetTokens          PasswordResetToken[]
+  notifications                Notification[]
+  pushSubscriptions            PushSubscription[]
+  createdMiniGames             MiniGame[]              @relation("MiniGameCreatedBy")
+  miniGamesReceived            MiniGameGrant[]         @relation("MiniGameGrantUser")
+  miniGamesGranted             MiniGameGrant[]         @relation("MiniGameGrantedBy")
+  createdPublishedMiniGames    PublishedMiniGame[]     @relation("PublishedMiniGameCreatedBy")
+  miniGamePurchases            MiniGamePurchase[]      @relation("MiniGamePurchaseUser")
+  eduGrades                    UserSubjectGrade[]      @relation("EduGradeUser")
+  eduGradesSet                 UserSubjectGrade[]      @relation("EduGradeSetBy")
+  eduSessions                  EduSession[]            @relation("EduSessionUser")
+  eduProgress                  EduQuestionProgress[]   @relation("EduProgressUser")
+  eduMonsterFriends            EduMonsterFriend[]      @relation("EduMonsterFriendUser")
   learningGamesSettingsUpdated LearningGamesSettings[]
   choreBonusSettingsUpdated    ChoreBonusSettings[]
 
@@ -865,21 +922,21 @@ model ChoreChecklist {
 }
 
 model ChoreInstance {
-  id              String              @id @default(cuid())
-  choreId         String
-  dueDate         DateTime
-  status          ChoreInstanceStatus @default(OPEN)
-  completedAt     DateTime?
-  approvedBy      String?
-  claimedByUserId String? // who is doing/did this occurrence (for ANYONE, set on claim)
-  warnedThreshold Int? // smallest due-soon minutes threshold (120/60/30/15) already notified
-  proofImage      String?             @db.Text // photo attached by the kid (data URI) when chore.requireProof
+  id               String              @id @default(cuid())
+  choreId          String
+  dueDate          DateTime
+  status           ChoreInstanceStatus @default(OPEN)
+  completedAt      DateTime?
+  approvedBy       String?
+  claimedByUserId  String? // who is doing/did this occurrence (for ANYONE, set on claim)
+  warnedThreshold  Int? // smallest due-soon minutes threshold (120/60/30/15) already notified
+  proofImage       String?             @db.Text // photo attached by the kid (data URI) when chore.requireProof
   // Set the moment an adult uses the optional "add a bonus" action on this
   // instance (ChoresService.grantBonus) - once true, the button disappears
   // and grantBonus refuses a second one. Only ever true on an already-
   // APPROVED instance; unrelated to the chore's own reward, which is
   // untouched either way.
-  bonusGrantedAt  DateTime?
+  bonusGrantedAt   DateTime?
   // Set when an adult explicitly dismisses this instance off the "Ready
   // for a bonus?" panel (ChoresService.dismissBonus) - "no thanks, not
   // this one," distinct from bonusGrantedAt ("gave one"). Either one
@@ -1072,18 +1129,18 @@ model Award {
 // One instance of an award being given to a kid - repeatable, so the same
 // Award can have many grants for the same user (the count is just how many).
 model AwardGrant {
-  id                String   @id @default(cuid())
+  id                String    @id @default(cuid())
   awardId           String
   userId            String
   grantedById       String
-  note              String?  @db.Text
-  tokenValue        Int      @default(0) // snapshot of what was actually awarded this time - Award.defaultTokenValue can change later without rewriting history
-  streakFreezeValue Int      @default(0) // same snapshot deal, for the freeze count actually granted this time
+  note              String?   @db.Text
+  tokenValue        Int       @default(0) // snapshot of what was actually awarded this time - Award.defaultTokenValue can change later without rewriting history
+  streakFreezeValue Int       @default(0) // same snapshot deal, for the freeze count actually granted this time
   // When the recipient was shown the celebration popup for this grant (kiosk
   // or app) - null = still waiting to be shown, so they can't miss it by
   // being away when it happened. Marked by the recipient dismissing it.
   seenAt            DateTime?
-  createdAt         DateTime @default(now())
+  createdAt         DateTime  @default(now())
 
   award     Award @relation(fields: [awardId], references: [id], onDelete: Cascade)
   user      User  @relation("AwardGrantUser", fields: [userId], references: [id], onDelete: Cascade)
@@ -1121,10 +1178,10 @@ model MiniGame {
   createdById          String
   createdAt            DateTime @default(now())
 
-  family     Family              @relation(fields: [familyId], references: [id], onDelete: Cascade)
-  createdBy  User                @relation("MiniGameCreatedBy", fields: [createdById], references: [id])
-  grants     MiniGameGrant[]
-  publishes  PublishedMiniGame[]
+  family    Family              @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  createdBy User                @relation("MiniGameCreatedBy", fields: [createdById], references: [id])
+  grants    MiniGameGrant[]
+  publishes PublishedMiniGame[]
 
   @@index([familyId])
 }
@@ -1136,7 +1193,7 @@ model MiniGame {
 // AwardGrant, which can't touch Award.poolJson at all once an award uses the
 // pool path.
 model MiniGameGrant {
-  id                   String   @id @default(cuid())
+  id                   String    @id @default(cuid())
   miniGameId           String
   userId               String
   grantedById          String
@@ -1316,36 +1373,36 @@ model UserSubjectGrade {
 // seed-edu-questions.js) - "a ton of questions per grade" doesn't get
 // hand-typed through an admin UI at this volume.
 model EduQuestion {
-  id          String  @id @default(cuid())
-  subject     String
-  grade       Int // 0-6
-  type        String // MULTIPLE_CHOICE | TEXT_INPUT
-  prompt      String  @db.Text
-  choicesJson Json? // MULTIPLE_CHOICE only - string[]
-  answer      String  @db.Text // exact match, trimmed + case-insensitive - see
+  id           String  @id @default(cuid())
+  subject      String
+  grade        Int // 0-6
+  type         String // MULTIPLE_CHOICE | TEXT_INPUT
+  prompt       String  @db.Text
+  choicesJson  Json? // MULTIPLE_CHOICE only - string[]
+  answer       String  @db.Text // exact match, trimmed + case-insensitive - see
   // LearningService.checkAnswer
-  tags        Json    @default("[]") // topic tags for later weak-spot
+  tags         Json    @default("[]") // topic tags for later weak-spot
   // targeting - not used by the first build's least-recently-asked selection
   // Optional illustration for a word problem - {kind, ...params}, rendered
   // client-side by QuestionVisual.tsx (hand-drawn SVG icons, not emoji or
   // the site's icon-substitution system - Casey's own "real graphics, not
   // everything as plain text" feedback). null for a plain arithmetic prompt
   // that doesn't need one.
-  visualJson  Json?
+  visualJson   Json?
   // Photo/audio attached to the question - {image?, audio?, alt?, choiceImages?}
   // with paths like "learning/img/lion.webp" served from web/public (credits
   // live in web/public/learning/CREDITS.md). null = plain text question.
-  mediaJson   Json?
+  mediaJson    Json?
   // TEXT_INPUT only: other answers that count as right (plural/singular,
   // "7" vs "seven"). string[] - the main `answer` is always accepted too.
   acceptedJson Json?
-  active      Boolean @default(true)
+  active       Boolean @default(true)
   // null = original seeded content (seed-edu-questions.js). Set = an owner
   // added/edited it through the admin question bank (LearningQuestionsPanel) -
   // no relation enforced, same "who did this" plain-string convention as
   // Prize.createdById; just lets the admin UI show "yours" vs "seeded"
   // without a schema-level distinction that would complicate seeding.
-  createdById String?
+  createdById  String?
 
   progress EduQuestionProgress[]
   // Custom photos/sounds an owner uploaded for this question (EduMedia).
@@ -1387,17 +1444,17 @@ model EduQuestionProgress {
 // LearningMediaSpec - so a custom picture can never break a layout.
 // questionId null = uploaded but not saved onto a question yet (purged later).
 model EduMedia {
-  id         String   @id @default(cuid())
-  kind       String // IMAGE | AUDIO
-  mime       String
-  data       Bytes
-  bytes      Int
-  width      Int?
-  height     Int?
-  durationMs Int?
-  questionId String?
+  id          String   @id @default(cuid())
+  kind        String // IMAGE | AUDIO
+  mime        String
+  data        Bytes
+  bytes       Int
+  width       Int?
+  height      Int?
+  durationMs  Int?
+  questionId  String?
   createdById String
-  createdAt  DateTime @default(now())
+  createdAt   DateTime @default(now())
 
   question EduQuestion? @relation(fields: [questionId], references: [id], onDelete: Cascade)
 
@@ -1492,11 +1549,11 @@ model EduSession {
 // ---------- Prizes ----------
 
 model Prize {
-  id            String     @id @default(cuid())
-  familyId      String
-  name          String
-  description   String?    @db.Text
-  image         String?    @db.Text // URL, or a data: URI for an uploaded image
+  id                     String     @id @default(cuid())
+  familyId               String
+  name                   String
+  description            String?    @db.Text
+  image                  String?    @db.Text // URL, or a data: URI for an uploaded image
   // Which region of `image` shows on the small store-card thumbnail, as
   // {x,y,w,h} percentages of the image's own natural size - metadata only,
   // never applied to the image itself. Deliberately non-destructive: image
@@ -1504,28 +1561,28 @@ model Prize {
   // original stays intact for the full-size detail view. Card rendering
   // (PrizeImage) turns this into a CSS background-position/size instead of
   // ever re-encoding.
-  imageCrop     Json?
-  url           String?    @db.Text
-  realPrice     Decimal?   @db.Decimal(10, 2) // hidden from kid sessions
-  tokenCost     Int
-  type          PrizeType  @default(ITEM)
-  scope         PrizeScope @default(GLOBAL)
-  locationId    String? // optional - which house/location this prize belongs to
-  repeatable    Boolean    @default(true) // false = one-off; auto-archives once redeemed
-  archived      Boolean    @default(false) // out of the active store; can be revived
+  imageCrop              Json?
+  url                    String?    @db.Text
+  realPrice              Decimal?   @db.Decimal(10, 2) // hidden from kid sessions
+  tokenCost              Int
+  type                   PrizeType  @default(ITEM)
+  scope                  PrizeScope @default(GLOBAL)
+  locationId             String? // optional - which house/location this prize belongs to
+  repeatable             Boolean    @default(true) // false = one-off; auto-archives once redeemed
+  archived               Boolean    @default(false) // out of the active store; can be revived
   // 'STORE' (default, purchasable with tokens, visible to kids) or
   // 'AWARD_ONLY' (hidden from the kid-facing store list entirely - only
   // reachable by being rolled in a #5 reward-game pool; a genuine surprise,
   // never something a kid could just buy or even know exists). Adults still
   // see and can edit AWARD_ONLY prizes in the Store's own management list.
-  visibility    String     @default("STORE")
-  createdById   String? // who added it - shown to everyone, not just adults
-  suggested     Boolean    @default(false) // kid-submitted wishlist item, awaiting adult approval
-  suggestedById String?
-  createdAt     DateTime   @default(now())
+  visibility             String     @default("STORE")
+  createdById            String? // who added it - shown to everyone, not just adults
+  suggested              Boolean    @default(false) // kid-submitted wishlist item, awaiting adult approval
+  suggestedById          String?
+  createdAt              DateTime   @default(now())
   // When it was archived (null while active). Orders the store's per-section
   // archives newest-archived first.
-  archivedAt    DateTime?
+  archivedAt             DateTime?
   // Wishlist lifecycle for a kid-requested prize: 'PENDING' (waiting on an
   // adult - `suggested` is true only in this state), 'APPROVED' (an adult
   // reviewed it into the store; the prize carries on as a normal prize and
@@ -1533,8 +1590,8 @@ model Prize {
   // kept out of every store list but retained so there is a history, and so
   // it can be revived back to PENDING or deleted for good). null = an adult
   // added it directly, never a request.
-  suggestionStatus     String?
-  suggestionResolvedAt DateTime?
+  suggestionStatus       String?
+  suggestionResolvedAt   DateTime?
   suggestionResolvedById String?
   // Casey's own instruction 2026-09 - "Fulfilled" reads wrong for something
   // that's not a physical handoff (tech time, a late bedtime). true (default,
@@ -1542,7 +1599,7 @@ model Prize {
   // queue; false = redeem() resolves it straight to FULFILLED, no adult
   // action, no entry in the pending queue at all. Not PASS-exclusive - any
   // prize type can flip this - but PASS is the one it's really for.
-  requiresApproval Boolean @default(true)
+  requiresApproval       Boolean    @default(true)
   // PASS type only (null otherwise) - what one unit of quantity actually
   // means, so the store card/confirm step can say "You're purchasing a 30
   // minute pass" instead of a bare "x1". 'TIME': passUnitMinutes is how many
@@ -1551,19 +1608,19 @@ model Prize {
   // whatever's being counted (a cookie, a turn, a chore skip) - total is
   // "N {label}". Covers anything that isn't time-based; no other kind has
   // earned its own category yet.
-  passUnitKind        String? // 'TIME' | 'COUNT'
-  passUnitMinutes     Int? // TIME kind only
-  passUnitLabel       String? // COUNT kind only - singular
-  passUnitLabelPlural String? // COUNT kind only - defaults to passUnitLabel + 's' if blank
+  passUnitKind           String? // 'TIME' | 'COUNT'
+  passUnitMinutes        Int? // TIME kind only
+  passUnitLabel          String? // COUNT kind only - singular
+  passUnitLabelPlural    String? // COUNT kind only - defaults to passUnitLabel + 's' if blank
   // Independent optional caps on total QUANTITY (not raw minutes) this one
   // kid can redeem of THIS prize per window - any subset may be set, all
   // enforced together in redeem(). Day = calendar day, week = Sunday-start
   // calendar week, month = calendar month, all in the family's timezone -
   // same boundary helpers learning.service.ts already uses. Rejected
   // requests don't count against any of these.
-  passDailyLimit   Int?
-  passWeeklyLimit  Int?
-  passMonthlyLimit Int?
+  passDailyLimit         Int?
+  passWeeklyLimit        Int?
+  passMonthlyLimit       Int?
   // PASS type only (null/empty otherwise) - weekdays (int[], 0=Sun..6=Sat,
   // same convention as Chore.daysOfWeek) this pass CANNOT be bought on -
   // "no tech Tuesdays" style gating. null/empty = no restriction (default,
@@ -1572,7 +1629,7 @@ model Prize {
   // convention as passDailyLimit etc. above. Enforced in
   // PrizesService.redeem(), computed ahead of time for the UI in list()
   // as blockedToday.
-  passBlockedDaysOfWeek Json?
+  passBlockedDaysOfWeek  Json?
 
   family      Family            @relation(fields: [familyId], references: [id], onDelete: Cascade)
   location    Location?         @relation(fields: [locationId], references: [id], onDelete: SetNull)
@@ -1617,7 +1674,7 @@ model Redemption {
   // is prize.tokenCost * quantity, charged as a single ledger entry in
   // redeem() - see that comment for why counting toward passDaily/Weekly/
   // MonthlyLimit sums this field rather than counting rows.
-  quantity Int @default(1)
+  quantity    Int              @default(1)
 
   prize          Prize @relation(fields: [prizeId], references: [id], onDelete: Cascade)
   user           User  @relation(fields: [userId], references: [id], onDelete: Cascade)

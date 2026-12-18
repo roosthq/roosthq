@@ -53,6 +53,17 @@ All notable changes to Roost HQ. Releases are git tags (`v0.1.0`); the default
 - Help text and hints that still pointed at "Store > Games" or "the Prizes tab" now point at Play > Games and Store > Prize pool.
 
 ### Added
+- Screensaver photo sources (Family Settings, Displays, Screensaver photos):
+  - **Add photos from phones**: make a QR code for an album; anyone who scans it can send photos
+    from a phone with no sign-in. Photos are shrunk on the phone and their location is removed.
+    The code expires (1 hour to 14 days), can be turned off any time, and is capped at 300 uploads.
+  - **Copy from Immich**: connect an Immich server with a read-only API key and keep an album in
+    step (adds and removals follow within about half an hour). The key is stored encrypted and is
+    never shown again. Roost HQ only reads from Immich.
+  - **Photos from a folder**: copy pictures from a folder on the server (mount it with
+    `SCREENSAVER_IMPORT_PATH`, see DEPLOY.md). Your originals are never changed.
+  - Pictures that come from a source are kept in step with it, and an empty or unreachable source
+    never wipes an album.
 - Screensaver **layout editor** (Settings, Displays, Screensaver, Layout). Every item on the
   screensaver is now a widget you can place by dragging it around a live preview, resize, pin by any
   edge or corner, and switch on or off. The preview can be shown as wide, boxy or portrait, and

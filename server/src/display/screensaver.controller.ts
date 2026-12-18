@@ -7,6 +7,8 @@ import { SessionPayload } from '../auth/jwt';
 import { DisplayOrUserGuard, FamilyCtx, FamilyContext } from './display-auth.guard';
 import { DisplaysService } from './displays.service';
 import { ScreensaverService } from './screensaver.service';
+import { ScreensaverLinksService } from './screensaver-links.service';
+import { ScreensaverSourcesService } from './screensaver-sources.service';
 
 // Setting up the photo library: owner / family manager only (checked in the
 // service). The settings that CHOOSE how a display uses it live on
@@ -14,7 +16,55 @@ import { ScreensaverService } from './screensaver.service';
 @UseGuards(AuthGuard)
 @Controller('screensaver')
 export class ScreensaverAdminController {
-  constructor(private svc: ScreensaverService) {}
+  constructor(
+    private svc: ScreensaverService,
+    private links: ScreensaverLinksService,
+    private sources: ScreensaverSourcesService,
+  ) {}
+
+  // ---- phone-upload links ----
+  @Get('links')
+  async listLinks(@CurrentUser() u: SessionPayload) {
+    await this.svc.assertManager(u.userId);
+    return this.links.list(u.familyId);
+  }
+
+  @Post('links')
+  createLink(@CurrentUser() u: SessionPayload, @Body() body: { albumId?: string; hours?: number }) {
+    return this.links.create(u.familyId, u.userId, body ?? {});
+  }
+
+  @Delete('links/:id')
+  revokeLink(@CurrentUser() u: SessionPayload, @Param('id') id: string) {
+    return this.links.revoke(u.familyId, u.userId, id);
+  }
+
+  // ---- Immich and folder sources ----
+  @Get('sources')
+  async listSources(@CurrentUser() u: SessionPayload) {
+    await this.svc.assertManager(u.userId);
+    return this.sources.overview(u.familyId);
+  }
+
+  @Post('sources/immich-albums')
+  immichAlbums(@CurrentUser() u: SessionPayload, @Body() body: { baseUrl?: string; apiKey?: string }) {
+    return this.svc.assertManager(u.userId).then(() => this.sources.immichAlbums(body?.baseUrl ?? '', body?.apiKey ?? ''));
+  }
+
+  @Post('sources')
+  createSource(@CurrentUser() u: SessionPayload, @Body() body: Record<string, string>) {
+    return this.sources.create(u.familyId, u.userId, body ?? {});
+  }
+
+  @Post('sources/:id/sync')
+  syncSource(@CurrentUser() u: SessionPayload, @Param('id') id: string) {
+    return this.sources.syncNow(u.familyId, u.userId, id);
+  }
+
+  @Delete('sources/:id')
+  removeSource(@CurrentUser() u: SessionPayload, @Param('id') id: string, @Query('removePhotos') removePhotos?: string) {
+    return this.sources.remove(u.familyId, u.userId, id, removePhotos === '1' || removePhotos === 'true');
+  }
 
   @Get()
   library(@CurrentUser() u: SessionPayload) {
@@ -89,5 +139,23 @@ export class ScreensaverDisplayController {
       'Cache-Control': 'private, max-age=31536000, immutable',
     });
     return new StreamableFile(createReadStream(file));
+  }
+}
+
+// The page a phone opens from a QR code. No sign-in: the secret in the address is
+// the credential (see ScreensaverLinksService), and it only ever adds photos to
+// the one album the link was made for.
+@Controller('photo-drop')
+export class PhotoDropController {
+  constructor(private links: ScreensaverLinksService) {}
+
+  @Get(':token')
+  info(@Param('token') token: string) {
+    return this.links.info(token);
+  }
+
+  @Post(':token/photos')
+  upload(@Param('token') token: string, @Body() body: { image: string; thumb?: string; takenAt?: string | null }) {
+    return this.links.upload(token, body ?? ({} as never));
   }
 }

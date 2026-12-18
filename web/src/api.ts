@@ -1394,6 +1394,29 @@ export interface ScreensaverPhotoInfo {
   takenAt: string | null;
   createdAt: string;
 }
+export interface ScreensaverUploadLinkInfo {
+  id: string;
+  albumId: string;
+  albumName: string;
+  expiresAt: string;
+  uploadCount: number;
+}
+export interface ScreensaverSourceInfo {
+  id: string;
+  type: 'IMMICH' | 'FOLDER';
+  name: string;
+  albumId: string;
+  albumName: string;
+  baseUrl: string | null;
+  externalAlbumId: string | null;
+  lastSyncAt: string | null;
+  lastStatus: string | null;
+  syncing: boolean;
+}
+export interface ScreensaverSourcesOverview {
+  sources: ScreensaverSourceInfo[];
+  folder: { available: boolean; folders: string[] };
+}
 export interface ScreensaverLibrary {
   albums: Array<{ id: string; name: string; photoCount: number }>;
   backgrounds: ScreensaverPhotoInfo[];
@@ -1763,6 +1786,18 @@ export const api = {
   renameScreensaverAlbum: (id: string, name: string) =>
     req<{ ok: boolean }>(`/screensaver/albums/${id}`, { method: 'PATCH', body: JSON.stringify({ name }) }),
   deleteScreensaverAlbum: (id: string) => req<{ ok: boolean; removed: number }>(`/screensaver/albums/${id}`, { method: 'DELETE' }),
+  screensaverLinks: () => req<ScreensaverUploadLinkInfo[]>('/screensaver/links'),
+  createScreensaverLink: (body: { albumId: string; hours: number }) =>
+    req<{ id: string; token: string; albumName: string; expiresAt: string }>('/screensaver/links', { method: 'POST', body: JSON.stringify(body) }),
+  revokeScreensaverLink: (id: string) => req<{ ok: boolean }>(`/screensaver/links/${id}`, { method: 'DELETE' }),
+  screensaverSources: () => req<ScreensaverSourcesOverview>('/screensaver/sources'),
+  immichAlbums: (baseUrl: string, apiKey: string) =>
+    req<Array<{ id: string; name: string; assetCount: number }>>('/screensaver/sources/immich-albums', { method: 'POST', body: JSON.stringify({ baseUrl, apiKey }) }),
+  createScreensaverSource: (body: { type: 'IMMICH' | 'FOLDER'; name?: string; albumId: string; baseUrl?: string; apiKey?: string; externalAlbumId?: string }) =>
+    req<{ id: string }>('/screensaver/sources', { method: 'POST', body: JSON.stringify(body) }),
+  syncScreensaverSource: (id: string) => req<{ ok: boolean; started: boolean }>(`/screensaver/sources/${id}/sync`, { method: 'POST' }),
+  removeScreensaverSource: (id: string, removePhotos: boolean) =>
+    req<{ ok: boolean; removed: number }>(`/screensaver/sources/${id}?removePhotos=${removePhotos ? 1 : 0}`, { method: 'DELETE' }),
   screensaverAlbumPhotos: (albumId: string) => req<ScreensaverPhotoInfo[]>(`/screensaver/albums/${albumId}/photos`),
   addScreensaverPhoto: (body: { albumId?: string | null; kind?: 'PHOTO' | 'BACKGROUND'; image: string; thumb?: string; takenAt?: string | null }) =>
     req<ScreensaverPhotoInfo>('/screensaver/photos', { method: 'POST', body: JSON.stringify(body) }),
@@ -2391,3 +2426,18 @@ export function prizeClient(kioskToken?: string) {
 }
 
 export type PrizeClient = ReturnType<typeof prizeClient>;
+
+// The phone-upload page: no sign-in, the secret in the link is the credential.
+export async function photoDropInfo(token: string): Promise<{ albumName: string; expiresAt: string; remaining: number }> {
+  const res = await fetch(`${BASE}/photo-drop/${encodeURIComponent(token)}`);
+  if (!res.ok) throw new Error((await res.json().catch(() => null))?.message ?? 'This link is not valid');
+  return res.json();
+}
+export async function photoDropUpload(token: string, body: { image: string; thumb?: string; takenAt: string | null }): Promise<void> {
+  const res = await fetch(`${BASE}/photo-drop/${encodeURIComponent(token)}/photos`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error((await res.json().catch(() => null))?.message ?? 'Upload failed');
+}
