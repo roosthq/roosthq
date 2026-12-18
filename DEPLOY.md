@@ -365,6 +365,15 @@ screensaver keeps its own resized copies, so a lost folder does not lose them at
 sync that finds the folder completely empty leaves them alone rather than clearing everything
 (a share that is not mounted looks the same as an empty folder).
 
+**Calendar links.** Settings, Calendars, "Follow a calendar link" copies a public iCal/ICS
+link (iCloud, Outlook, a school site) into a read-only calendar and refreshes it about every
+15 minutes. The server downloads the link itself, so it refuses addresses that point inside
+its own network (loopback, private ranges, the cloud metadata address) as a guard against a
+pasted link reaching your other services. If you serve a calendar from your own LAN
+(Nextcloud, Radicale), set `ICS_ALLOW_PRIVATE=1` in `.env` and rebuild the server. The links
+are stored encrypted with `TOKEN_ENCRYPTION_KEY`, so keep that key stable; if it ever changes,
+re-paste the links with "Change link". The copied events are in the normal database dump.
+
 **Reminders:**
 - No router ports are opened - all traffic comes through the tunnel. Don't port-forward.
 - Don't change `SESSION_SECRET` / `TOKEN_ENCRYPTION_KEY` after launch (it logs everyone

@@ -39,7 +39,7 @@ export default function FirstRunChecklist({ choreWord }: { choreWord: string }) 
   const steps: Step[] = [
     { id: 'kids', label: 'Add your kids', detail: 'Give each child a profile (no email needed).', to: '/settings', done: status.kids > 0 },
     { id: 'chores', label: `Create a ${word}`, detail: `Pick from the starter packs or make your own.`, to: '/chores', done: status.chores > 0 },
-    { id: 'calendar', label: 'Connect a calendar', detail: 'Add a local calendar, or link Google Calendar.', to: '/settings?tab=calendars', done: status.calendars > 0 },
+    { id: 'calendar', label: 'Connect a calendar', detail: 'Add a local calendar, follow an iCloud or school calendar link, or link Google Calendar.', to: '/settings?tab=calendars', done: status.calendars > 0 },
     { id: 'prizes', label: 'Add a prize to the store', detail: 'Something worth earning tokens for.', to: '/store', done: status.prizes > 0, optional: true },
     { id: 'kiosk', label: 'Set up a wall display', detail: 'Optional: a Raspberry Pi or tablet showing the family day.', to: '/settings?tab=displays', done: status.displays > 0, optional: true },
   ];

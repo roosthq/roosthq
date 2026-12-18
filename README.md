@@ -23,7 +23,8 @@ the kids earn tokens toward real rewards you define. No ads, no tracking, no
 subscription holding your family's schedule hostage - it's free, open source
 (AGPL-3.0), and self-hosted: each household runs its own instance, and nobody
 else's data ever touches it. Backed by shared Google Calendars (deduped across
-accounts) or fully local calendars - no Google required.
+accounts), fully local calendars (no Google required), or read-only calendar links
+(iCloud, Outlook, school and team schedules).
 
 **→ [roosthq.org](https://roosthq.org)** for the plain-English pitch. This README
 covers running it as a *developer*; the **[wiki](https://github.com/roosthq/roosthq/wiki)**
@@ -71,7 +72,7 @@ covers the architecture, roadmap, and decisions log behind it.
 
 | Area | Highlights |
 |---|---|
-| 📅 **Calendar** | Shared Google Calendars (deduped) and/or fully local calendars, month/2-week/1-week views, multi-day events, swipe navigation |
+| 📅 **Calendar** | Shared Google Calendars (deduped), fully local calendars, and read-only iCal/ICS links (iCloud, Outlook, school), month/2-week/1-week views, multi-day events, swipe navigation |
 | ✅ **Chores** | Recurring (daily/weekly/monthly/custom), per-location, checklists, photo-proof, auto-approve, claimable "anyone" chores, streaks + streak freezes |
 | 🪙 **Tokens** | Ledger-derived balances (never a stored number), manual adjustments with an audit trail, family-configurable token name/icon |
 | 🏠 **Split families** | Locations for each household: chores, calendars, prizes and kiosks can be scoped to one home, while a child who lives in both keeps a single set of tokens, streaks, levels and learning progress |

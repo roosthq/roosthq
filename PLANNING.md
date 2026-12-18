@@ -126,6 +126,20 @@ with no independent credentials (typical for younger kids).
 - **Local calendars** exist alongside Google ones (see §12 Phase 8): a family can
   create its own calendar with no Google account involved at all, with multi-day and
   timed events and its own notification pipeline.
+- **Calendar links (iCal/ICS subscriptions, 2026-12-18).** A `LocalCalendar` with `icsUrlEnc`
+  set follows a public ICS link instead of holding its own events. Chosen over a separate
+  table so visibility, colors, location scoping, the month grid and the kiosk needed no
+  read-path changes: imported rows are ordinary `LocalEvent`s (with an `externalId` of
+  feed UID hash + occurrence start). A cron (every 10 minutes, each calendar refreshed at most
+  every 14) downloads the feed, expands the next 400 days (and 60 back) with `node-ical`
+  (RRULE, EXDATE, overrides, cancelled), and diffs against stored rows so unchanged events keep
+  their ids. Read-only: create/update/delete refuse, the pickers hide it, no "starting soon"
+  reminders, no "added by". A failed refresh keeps the last good copy. The URL is encrypted at
+  rest because iCloud/Google private links embed a secret. Fetching a user-supplied URL is the
+  risk: `safe-fetch.ts` checks the resolved address at connect time (blocks loopback, private,
+  link-local and metadata ranges, also on every redirect), caps size at 5 MB and time at 20 s,
+  and `ICS_ALLOW_PRIVATE=1` opts into LAN feeds. Not built: two-way sync, per-event overrides,
+  CalDAV login, reminders for imported events.
 - **Event source of truth for Google calendars = Google.** The app reads/renders; it
   does not maintain its own separate event store for those (beyond caching and
   sharing/visibility metadata). Local calendars are the app's own native data, same

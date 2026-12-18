@@ -779,6 +779,13 @@ model LocalCalendar {
   image       String?  @db.Text // data: URI - lets a local calendar show a photo/icon instead of just its color dot
   createdById String
   createdAt   DateTime @default(now())
+  // Link subscription (read-only copy of an iCal/ICS feed, refreshed by a cron).
+  // The URL is encrypted at rest: iCloud/Google private links carry a secret token.
+  // icsHost is only the host name, safe to show. null icsUrlEnc = ordinary local calendar.
+  icsUrlEnc    String?   @db.Text
+  icsHost      String?
+  icsSyncedAt  DateTime?
+  icsStatus    String?   @db.VarChar(500)
 
   family    Family       @relation(fields: [familyId], references: [id], onDelete: Cascade)
   location  Location?    @relation(fields: [locationId], references: [id], onDelete: SetNull)
@@ -799,6 +806,7 @@ model LocalEvent {
   startAt         DateTime
   endAt           DateTime
   remindedAt      DateTime? // set once the "starting soon" reminder has fired, so it never double-sends
+  externalId      String?   @db.VarChar(255) // subscribed feeds only: the feed's UID plus the occurrence start
   createdById     String
   createdAt       DateTime  @default(now())
 

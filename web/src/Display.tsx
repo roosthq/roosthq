@@ -707,7 +707,7 @@ export default function Display() {
   // Holidays can be on a display's configured calendars (to be seen) without
   // being a real writable calendar underneath - see CalendarPage's identical
   // addableOptions for why these are excluded from add/edit specifically.
-  const addableCalendarOptions = useMemo(() => calendarOptions.filter((c) => c.source !== 'holiday'), [calendarOptions]);
+  const addableCalendarOptions = useMemo(() => calendarOptions.filter((c) => c.source !== 'holiday' && !c.subscription), [calendarOptions]);
   const addableCalendarIds = useMemo(() => new Set(addableCalendarOptions.map((c) => c.id)), [addableCalendarOptions]);
 
   const onRangeChange = useCallback((s: string, e: string, prefetch?: { start: string; end: string }[]) => {

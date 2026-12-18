@@ -26,6 +26,10 @@ Only the latest tagged release is supported. Run the "stable" update channel
   from the session token.
 - Passwords and PINs are hashed with scrypt; Google tokens are encrypted at
   rest (AES-256-GCM); display (kiosk) tokens are stored hashed and revocable.
+- Calendar links (iCal/ICS subscriptions) are fetched with the connection address checked at
+  connect time, so a pasted link cannot reach loopback, private-network or cloud-metadata
+  addresses (also across redirects); size and time are capped, and the stored link is
+  encrypted at rest.
 - The server refuses to start with the placeholder secrets from `.env.example`.
 - Creating the first (owner) account on a new instance requires a one-time
   setup code printed in the server log.

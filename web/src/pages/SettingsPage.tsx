@@ -131,9 +131,9 @@ export default function SettingsPage({ me }: { me: Me }) {
               <CalendarLocationsSetting />
             </SettingsSection>
             <SettingsSection
-              title="Local calendars"
-              hint="Calendars that live in the app, no Google needed"
-              help="Give one a location to scope it to a household. Set a local calendar's color under Calendar colors, alongside every other calendar's."
+              title="Local calendars and calendar links"
+              hint="Calendars that live in the app, or follow a link (iCloud, Outlook, school)"
+              help="A local calendar lives in the app; give one a location to scope it to a household. A calendar link is a read-only copy of someone else's calendar (an iCloud, Outlook, school or team ICS link) that refreshes about every 15 minutes. Set either kind's color under Calendar colors, alongside every other calendar's."
             >
               <LocalCalendarsSetting />
             </SettingsSection>
@@ -325,11 +325,97 @@ function LocationsSetting() {
 
 const CALENDAR_COLORS = ['#ef4444', '#f97316', '#eab308', '#22c55e', '#0ea5e9', '#6366f1', '#a855f7', '#ec4899'];
 
+function agoLabel(iso: string | null | undefined): string {
+  if (!iso) return 'not yet';
+  const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
+  if (s < 90) return 'just now';
+  if (s < 3600) return `${Math.round(s / 60)} minutes ago`;
+  if (s < 86400) return `${Math.round(s / 3600)} hours ago`;
+  return `${Math.round(s / 86400)} days ago`;
+}
+
+// The follow-a-link part of a calendar row: where it comes from, how the last
+// refresh went, and the two things worth doing to it (refresh now, swap the link).
+function SubscriptionInfo({ c, onChanged }: { c: SharedCalendar; onChanged: () => Promise<void> }) {
+  const sub = c.subscription;
+  const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [url, setUrl] = useState('');
+  const [err, setErr] = useState('');
+  if (!sub) return null;
+  const failed = !!sub.status && sub.status.startsWith('Could not refresh');
+
+  async function refresh() {
+    setBusy(true);
+    setErr('');
+    try {
+      await api.refreshCalendarLink(c.id);
+      await onChanged();
+    } catch (e) {
+      setErr((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function saveLink() {
+    if (!url.trim()) return;
+    setBusy(true);
+    setErr('');
+    try {
+      await api.changeCalendarLink(c.id, url.trim());
+      setUrl('');
+      setEditing(false);
+      await onChanged();
+    } catch (e) {
+      setErr((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="space-y-1.5 rounded border px-2.5 py-2 text-xs">
+      <div className="text-slate-500">
+        Follows <span className="font-medium text-slate-700">{sub.host ?? 'a calendar link'}</span> (read-only). Last refreshed {agoLabel(sub.syncedAt)}.
+      </div>
+      {sub.status && <div className={failed ? 'text-red-600' : 'text-slate-500'}>{sub.status}</div>}
+      <div className="flex flex-wrap items-center gap-2">
+        <button onClick={refresh} disabled={busy} className="rounded border px-2 py-0.5 hover:bg-slate-50 disabled:opacity-50">
+          {busy ? 'Working...' : 'Refresh now'}
+        </button>
+        <button onClick={() => setEditing((v) => !v)} className="rounded border px-2 py-0.5 hover:bg-slate-50">
+          {editing ? 'Cancel' : 'Change link'}
+        </button>
+      </div>
+      {editing && (
+        <div className="flex flex-wrap gap-2">
+          <input
+            value={url}
+            onChange={(e) => setUrl(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && saveLink()}
+            placeholder="Paste the new calendar link"
+            className="min-w-0 flex-1 rounded border px-2 py-1 text-sm"
+          />
+          <button onClick={saveLink} disabled={busy || !url.trim()} className="rounded bg-slate-800 px-3 py-1 text-sm text-white hover:bg-slate-700 disabled:opacity-50">
+            Save link
+          </button>
+        </div>
+      )}
+      {err && <div className="text-red-600">{err}</div>}
+    </div>
+  );
+}
+
 function LocalCalendarsSetting() {
   const { confirm } = useDialog();
   const [calendars, setCalendars] = useState<SharedCalendar[]>([]);
   const [locations, setLocations] = useState<FamilyLocation[]>([]);
   const [name, setName] = useState('');
+  const [linkUrl, setLinkUrl] = useState('');
+  const [linkName, setLinkName] = useState('');
+  const [linkBusy, setLinkBusy] = useState(false);
+  const [linkErr, setLinkErr] = useState('');
+  const [linkOk, setLinkOk] = useState('');
 
   const refresh = useCallback(async () => {
     const [c, l] = await Promise.all([api.localCalendars(), api.locations()]);
@@ -345,6 +431,27 @@ function LocalCalendarsSetting() {
     await api.createLocalCalendar({ name: name.trim(), color: CALENDAR_COLORS[calendars.length % CALENDAR_COLORS.length] });
     setName('');
     await refresh();
+  }
+  async function follow() {
+    if (!linkUrl.trim() || linkBusy) return;
+    setLinkBusy(true);
+    setLinkErr('');
+    setLinkOk('');
+    try {
+      const r = await api.subscribeCalendar({
+        url: linkUrl.trim(),
+        name: linkName.trim() || undefined,
+        color: CALENDAR_COLORS[calendars.length % CALENDAR_COLORS.length],
+      });
+      setLinkUrl('');
+      setLinkName('');
+      setLinkOk(`Following "${r.name}". ${r.status}.`);
+      await refresh();
+    } catch (e) {
+      setLinkErr((e as Error).message);
+    } finally {
+      setLinkBusy(false);
+    }
   }
   async function patch(id: string, body: Partial<{ name: string; color: string; image: string | null; locationId: string | null }>) {
     await api.updateLocalCalendar(id, body);
@@ -376,6 +483,40 @@ function LocalCalendarsSetting() {
           <button onClick={add} className="rounded bg-slate-800 px-3 py-1.5 text-sm text-white hover:bg-slate-700">
             Add
           </button>
+        </div>
+      </Field>
+
+      <Field label="Follow a calendar link">
+        <div className="space-y-2">
+          <div className="flex flex-wrap gap-2">
+            <input
+              value={linkUrl}
+              onChange={(e) => setLinkUrl(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && follow()}
+              placeholder="Paste a public calendar link (webcal:// or https://)"
+              className="min-w-0 flex-1 rounded border px-3 py-1.5 text-sm"
+            />
+            <input
+              value={linkName}
+              onChange={(e) => setLinkName(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && follow()}
+              placeholder="Name (optional)"
+              className="min-w-0 rounded border px-3 py-1.5 text-sm sm:w-44"
+            />
+            <button
+              onClick={follow}
+              disabled={linkBusy || !linkUrl.trim()}
+              className="rounded bg-slate-800 px-3 py-1.5 text-sm text-white hover:bg-slate-700 disabled:opacity-50"
+            >
+              {linkBusy ? 'Checking...' : 'Follow'}
+            </button>
+          </div>
+          <p className="text-xs text-slate-500">
+            iCloud: Calendar app, share the calendar, turn on Public Calendar, copy the link. Outlook: Settings, Shared calendars, Publish a calendar, copy the ICS link.
+            Google: Settings for the calendar, Secret address in iCal format. It is a read-only copy that refreshes about every 15 minutes.
+          </p>
+          {linkErr && <p className="text-sm text-red-600">{linkErr}</p>}
+          {linkOk && <p className="text-sm text-emerald-600">{linkOk}</p>}
         </div>
       </Field>
 
@@ -411,6 +552,7 @@ function LocalCalendarsSetting() {
                 className="min-w-0 flex-1 rounded border px-2 py-1 text-sm"
               />
             </div>
+            <SubscriptionInfo c={c} onChanged={refresh} />
             <div className="flex flex-wrap items-center gap-2">
               {c.image && (
                 <button
@@ -439,7 +581,7 @@ function LocalCalendarsSetting() {
             </div>
           </li>
         ))}
-        {calendars.length === 0 && <li className="text-sm text-slate-400">No local calendars yet - add one above.</li>}
+        {calendars.length === 0 && <li className="text-sm text-slate-400">No local calendars or calendar links yet - add one above.</li>}
       </ul>
     </div>
   );

@@ -250,7 +250,7 @@ export default function CalendarPage({ me }: { me: Me }) {
   // Holidays are visible/toggleable like any other calendar but aren't a
   // real writable calendar underneath - nothing to POST/PATCH/DELETE against
   // - so they're excluded from what "+ Add event" (and editing) offer.
-  const addableOptions = useMemo(() => filterOptions.filter((c) => c.source !== 'holiday'), [filterOptions]);
+  const addableOptions = useMemo(() => filterOptions.filter((c) => c.source !== 'holiday' && !c.subscription), [filterOptions]);
   const addableCalendarIds = useMemo(() => new Set(addableOptions.map((c) => c.id)), [addableOptions]);
 
   const refreshShared = useCallback(async () => {

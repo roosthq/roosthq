@@ -96,14 +96,7 @@ export class LocalCalendarsService {
   // owner's unrestricted view.
   async listForFamily(familyId: string) {
     const calendars = await this.prisma.localCalendar.findMany({ where: { familyId } });
-    return calendars.map((c) => ({
-      id: c.id,
-      name: c.name,
-      color: c.color,
-      image: c.image,
-      locationId: c.locationId,
-      source: 'local' as const,
-    }));
+    return calendars.map(toShared);
   }
 
   // Local calendars in scope for a location: the location's own calendars
@@ -117,14 +110,7 @@ export class LocalCalendarsService {
         ...(locationId ? { OR: [{ locationId: null }, { locationId }] } : {}),
       },
     });
-    return calendars.map((c) => ({
-      id: c.id,
-      name: c.name,
-      color: c.color,
-      image: c.image,
-      locationId: c.locationId,
-      source: 'local' as const,
-    }));
+    return calendars.map(toShared);
   }
 
   isLocalId(familyId: string, id: string) {
@@ -164,10 +150,17 @@ export class LocalCalendarsService {
         end: e.allDay ? { date: isoDate(e.endAt) } : { dateTime: e.endAt.toISOString() },
         location: e.location ?? undefined,
         description: e.description ?? undefined,
-        addedByUserId: e.createdById,
-        addedByName: e.createdBy.displayName,
+        // An imported event was not added by whoever follows the link, so it carries no "added by".
+        addedByUserId: c?.icsUrlEnc ? undefined : e.createdById,
+        addedByName: c?.icsUrlEnc ? undefined : e.createdBy.displayName,
       };
     });
+  }
+
+  // A subscribed calendar is a read-only copy of someone else's feed: changing an
+  // event here would just be overwritten at the next refresh.
+  private assertWritable(calendar: { icsUrlEnc: string | null }) {
+    if (calendar.icsUrlEnc) throw new ForbiddenException('This calendar follows a link, so its events can only be changed at the source');
   }
 
   private async eventOrThrow(calendarId: string, eventId: string) {
@@ -187,6 +180,7 @@ export class LocalCalendarsService {
   async createEvent(familyId: string, calendarId: string, actorId: string, dto: LocalEventInput) {
     await assertKidPermission(this.prisma, actorId, 'calendarAdd');
     const calendar = await this.ownedCalendar(familyId, calendarId);
+    this.assertWritable(calendar);
     if (!dto.title?.trim()) throw new BadRequestException('Title is required');
     const event = await this.prisma.localEvent.create({
       data: {
@@ -205,7 +199,7 @@ export class LocalCalendarsService {
   }
 
   async updateEvent(familyId: string, calendarId: string, eventId: string, actorId: string, dto: Partial<LocalEventInput>) {
-    await this.ownedCalendar(familyId, calendarId);
+    this.assertWritable(await this.ownedCalendar(familyId, calendarId));
     const event = await this.eventOrThrow(calendarId, eventId);
     await this.assertCanEdit(familyId, actorId, event.createdById);
     return this.prisma.localEvent.update({
@@ -222,7 +216,7 @@ export class LocalCalendarsService {
   }
 
   async deleteEvent(familyId: string, calendarId: string, eventId: string, actorId: string) {
-    await this.ownedCalendar(familyId, calendarId);
+    this.assertWritable(await this.ownedCalendar(familyId, calendarId));
     const event = await this.eventOrThrow(calendarId, eventId);
     await this.assertCanEdit(familyId, actorId, event.createdById);
     await this.prisma.localEvent.delete({ where: { id: eventId } });
@@ -284,7 +278,7 @@ export class LocalCalendarsService {
     const now = new Date();
     const horizon = new Date(now.getTime() + REMINDER_LEAD_MINUTES * 60_000);
     const due = await this.prisma.localEvent.findMany({
-      where: { allDay: false, remindedAt: null, startAt: { gte: now, lte: horizon } },
+      where: { allDay: false, remindedAt: null, startAt: { gte: now, lte: horizon }, calendar: { icsUrlEnc: null } },
       include: { calendar: true },
     });
     for (const event of due) {
@@ -307,6 +301,29 @@ export class LocalCalendarsService {
       );
     }
   }
+}
+
+// Never includes the link itself: only its host name and how the last refresh went.
+function toShared(c: {
+  id: string;
+  name: string;
+  color: string | null;
+  image: string | null;
+  locationId: string | null;
+  icsUrlEnc: string | null;
+  icsHost: string | null;
+  icsSyncedAt: Date | null;
+  icsStatus: string | null;
+}) {
+  return {
+    id: c.id,
+    name: c.name,
+    color: c.color,
+    image: c.image,
+    locationId: c.locationId,
+    source: 'local' as const,
+    subscription: c.icsUrlEnc ? { host: c.icsHost, syncedAt: c.icsSyncedAt, status: c.icsStatus } : null,
+  };
 }
 
 function isoDate(d: Date): string {

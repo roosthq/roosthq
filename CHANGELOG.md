@@ -5,6 +5,18 @@ All notable changes to Roost HQ. Releases are git tags (`v0.1.0`); the default
 
 ## Unreleased
 
+### Added
+- **Calendar links.** Follow a public iCal/ICS link (iCloud, Outlook, Proton, a school or team
+  site, or Google's "secret address in iCal format") as a read-only calendar: Settings, Calendars,
+  "Follow a calendar link". Paste a `webcal://` or `https://` link; the server fetches it, copies
+  the next year of events (recurring events, all-day and multi-day events, exceptions and
+  cancellations included) and refreshes about every 15 minutes. It behaves like any other calendar:
+  color, location scoping, the month grid, the agenda and the kiosk. Events cannot be edited in
+  Roost (the source wins), "Refresh now" and "Change link" are on each row, and a failed refresh
+  keeps the last good copy and says why. The link is stored encrypted (private links carry a
+  secret) and is never sent back to the browser. The server refuses links that point inside its
+  own network (set `ICS_ALLOW_PRIVATE=1` to allow a calendar served from your own LAN).
+
 ### Changed
 - Screensaver layout editor: the "Start from" buttons now ask before resetting, naming the widgets they would move, so one stray tap cannot wipe a layout you arranged.
 - Screensaver layout editor preview: lists now fill to the "most rows" you chose (Today up to 10, Countdowns up to 4, Forecast up to 7 days) so you can see how far they reach, and the clock previews as 11:59 PM, the widest it can get.

@@ -254,6 +254,9 @@ export interface SharedCalendar {
   sharedByMe?: boolean;
   source?: 'google' | 'local' | 'holiday';
   locationId?: string | null;
+  // Set on a calendar that follows an iCal/ICS link (read-only, refreshed by the server).
+  // Never carries the link itself, only its host name and how the last refresh went.
+  subscription?: { host: string | null; syncedAt: string | null; status: string | null } | null;
   // Google calendars only - which locations it's explicitly shared to.
   // Empty/absent = whole family. See PLANNING.md §16.
   locationIds?: string[];
@@ -1735,6 +1738,11 @@ export const api = {
   updateLocalCalendar: (id: string, body: Partial<LocalCalendarInput>) =>
     req<SharedCalendar>(`/local-calendars/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
   deleteLocalCalendar: (id: string) => req<{ ok: boolean }>(`/local-calendars/${id}`, { method: 'DELETE' }),
+  subscribeCalendar: (body: { url: string; name?: string; color?: string; locationId?: string | null }) =>
+    req<{ id: string; name: string; status: string }>('/local-calendars/subscribe', { method: 'POST', body: JSON.stringify(body) }),
+  refreshCalendarLink: (id: string) => req<{ ok: boolean; status: string }>(`/local-calendars/${id}/sync`, { method: 'POST' }),
+  changeCalendarLink: (id: string, url: string) =>
+    req<{ ok: boolean; status: string }>(`/local-calendars/${id}/subscription`, { method: 'PUT', body: JSON.stringify({ url }) }),
 
   displaySettings: () => req<DisplaySettings>('/display/settings'),
   updateDisplaySettings: (data: Partial<DisplaySettings>) =>
