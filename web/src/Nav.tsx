@@ -9,6 +9,7 @@ import PendingIndicator from './PendingIndicator';
 import PendingGamesIndicator from './PendingGamesIndicator';
 import LucideIcon from './LucideIcon';
 import PresenceModal from './PresenceModal';
+import { HELP_URL } from './help';
 
 export default function Nav({
   me,
@@ -227,6 +228,15 @@ export default function Nav({
               <Link to="/my-settings" onClick={go} className={menuItemCls}>
                 My Account
               </Link>
+              <a
+                href={HELP_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={go}
+                className={menuItemCls}
+              >
+                Help &amp; guide ↗
+              </a>
               {/* Sign out lives here, not as its own top-level nav item -
                   it's an account action, and folding it in means one less
                   bare-text control competing for attention in the header. */}
