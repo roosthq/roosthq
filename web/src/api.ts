@@ -1327,6 +1327,25 @@ export interface FamilyLocation {
 export type ScreensaverOrder = 'shuffle' | 'newest' | 'chronological';
 export type ScreensaverTransition = 'fade' | 'slide' | 'kenburns' | 'none';
 export type ScreensaverPosition = 'center' | 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
+export type ScreensaverWidgetId = 'logo' | 'clock' | 'date' | 'weather' | 'forecast' | 'today' | 'people' | 'tonight' | 'countdowns' | 'announcement';
+export type ScreensaverAnchor = 'tl' | 't' | 'tr' | 'l' | 'c' | 'r' | 'bl' | 'b' | 'br';
+export interface ScreensaverWidgetOptions {
+  balances?: boolean;
+  progress?: boolean;
+  kidsOnly?: boolean;
+  max?: number;
+  days?: number;
+  hour24?: boolean;
+}
+export interface ScreensaverWidgetPlacement {
+  show: boolean;
+  x: number; // percent of screen width
+  y: number; // percent of screen height
+  anchor: ScreensaverAnchor; // which point of the widget (x, y) refers to
+  scale: number; // percent
+  opts: ScreensaverWidgetOptions;
+}
+export type ScreensaverLayout = Record<ScreensaverWidgetId, ScreensaverWidgetPlacement>;
 export interface ScreensaverSettings {
   mode: 'clock' | 'photos';
   background: { type: 'black' | 'color' | 'image'; color: string; imageId: string | null };
@@ -1341,8 +1360,31 @@ export interface ScreensaverSettings {
   showClock: boolean;
   showWeather: boolean;
   showToday: boolean;
+  layout: ScreensaverLayout;
+  eventMode: boolean;
 }
-export type ScreensaverPatch = Partial<Omit<ScreensaverSettings, 'background'>> & { background?: Partial<ScreensaverSettings['background']> };
+export type ScreensaverLayoutPatch = Partial<Record<ScreensaverWidgetId, Partial<Omit<ScreensaverWidgetPlacement, 'opts'>> & { opts?: ScreensaverWidgetOptions }>>;
+export type ScreensaverPatch = Partial<Omit<ScreensaverSettings, 'background' | 'layout'>> & {
+  background?: Partial<ScreensaverSettings['background']>;
+  layout?: ScreensaverLayoutPatch;
+};
+
+// GET /display/people-glance - the screensaver's "people" widget.
+export interface ScreensaverPerson {
+  id: string;
+  displayName: string;
+  role: string;
+  avatar: string | null;
+  presenceStatus: string | null;
+  balance: number | null; // null = tokens off for the family or this person
+  done: number;
+  total: number;
+}
+export interface ScreensaverPeopleGlance {
+  choresOn: boolean;
+  tokensOn: boolean;
+  people: ScreensaverPerson[];
+}
 
 export interface ScreensaverPhotoInfo {
   id: string;

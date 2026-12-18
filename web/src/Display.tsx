@@ -1654,7 +1654,7 @@ export default function Display() {
           onDismiss={() => setReminder(null)}
         />
       )}
-      {screensaverOn && <Screensaver weather={weather} config={config} onDismiss={() => setScreensaverOn(false)} />}
+      {screensaverOn && <Screensaver weather={weather} config={config} household={household} tokenIcon={tokenIcon} onDismiss={() => setScreensaverOn(false)} />}
 
       {pinFor && (
         <div className="fixed inset-0 flex items-center justify-center bg-black/40 p-4">

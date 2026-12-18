@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import Collapsible from './Collapsible';
+import ScreensaverLayoutEditor from './ScreensaverLayoutEditor';
 import {
   api,
   screensaverPhotoUrl,
@@ -7,7 +8,6 @@ import {
   type ScreensaverLibrary as Library,
   type ScreensaverPhotoInfo,
   type ScreensaverSettings,
-  type ScreensaverPosition,
 } from './api';
 import { useDialog } from './Dialog';
 
@@ -353,14 +353,6 @@ export function ScreensaverLibraryManager() {
 // Per-display look
 // ---------------------------------------------------------------------------
 
-const POSITIONS: Array<{ id: ScreensaverPosition; label: string }> = [
-  { id: 'top-left', label: 'Top left' },
-  { id: 'top-right', label: 'Top right' },
-  { id: 'center', label: 'Center' },
-  { id: 'bottom-left', label: 'Bottom left' },
-  { id: 'bottom-right', label: 'Bottom right' },
-];
-
 const INTERVALS: Array<{ sec: number; label: string }> = [
   { sec: 5, label: '5 seconds' },
   { sec: 10, label: '10 seconds' },
@@ -520,6 +512,16 @@ export function ScreensaverLook({ settings: s, onPatch }: { settings: Screensave
             <Row label="Darken the photo" help="Keeps the clock readable on bright pictures.">
               <DimSlider value={s.dim} onCommit={(n) => set({ dim: n })} />
             </Row>
+
+            <Row
+              label="Event mode"
+              help="For a party or a live event. New photos are checked for every 10 seconds, and a photo someone just added plays next instead of waiting for its turn."
+            >
+              <label className="flex items-center gap-1.5 text-sm">
+                <input type="checkbox" checked={s.eventMode} onChange={(e) => set({ eventMode: e.target.checked })} />
+                Play new photos as soon as they arrive
+              </label>
+            </Row>
             </div>
           </Collapsible>
         )}
@@ -567,34 +569,8 @@ export function ScreensaverLook({ settings: s, onPatch }: { settings: Screensave
         </Row>
         </Collapsible>
 
-        <Collapsible title="Clock, weather and today list" hint="Where they sit and which ones show">
-        <Row label="Position">
-          <div className="flex flex-wrap gap-2">
-            {POSITIONS.map((p) => (
-              <button
-                key={p.id}
-                onClick={() => s.position !== p.id && set({ position: p.id })}
-                className={`rounded-full border px-3 py-1 text-xs ${s.position === p.id ? 'bg-slate-800 text-white' : 'hover:bg-slate-50'}`}
-              >
-                {p.label}
-              </button>
-            ))}
-          </div>
-          <div className="mt-2 flex flex-wrap gap-4">
-            {(
-              [
-                ['showClock', 'Clock and date'],
-                ['showWeather', 'Weather'],
-                ['showToday', 'Today list'],
-              ] as const
-            ).map(([key, label]) => (
-              <label key={key} className="flex items-center gap-1.5 text-sm">
-                <input type="checkbox" checked={s[key]} onChange={(e) => set({ [key]: e.target.checked } as Pick<ScreensaverSettings, typeof key>)} />
-                {label}
-              </label>
-            ))}
-          </div>
-        </Row>
+        <Collapsible title="Layout" hint="Place the clock, weather, today list, people and more" defaultOpen>
+          <ScreensaverLayoutEditor settings={s} onPatch={(p) => set(p)} />
         </Collapsible>
 
         <p className="text-xs text-slate-400">

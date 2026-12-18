@@ -1,17 +1,36 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import Logo from './Logo';
 import { dget, displayPhotoUrl } from './displayApi';
-import type { CalEvent, DisplayTodaySummary, ResolvedDisplayConfig, ScreensaverSettings } from './api';
-import { parseLocalDate, type WeatherNow } from './useWeather';
+import type { DisplayTodaySummary, ResolvedDisplayConfig, ScreensaverPeopleGlance, ScreensaverSettings } from './api';
+import type { WeatherNow } from './useWeather';
+import ScreensaverOverlay, { type OverlayHousehold } from './ScreensaverOverlay';
+import { applyPreset } from './screensaverLayout';
 import { hashString, nextPhoto, type OrderPhoto, type SortKey } from './screensaverOrder';
 import { isPerfLow } from './kioskPerf';
 
 const REFRESH_MS = 5 * 60_000;
 const PHOTO_LIST_REFRESH_MS = 60_000;
+// Event mode: look for new photos this often, and play a new one soon after it shows up.
+const EVENT_REFRESH_MS = 10_000;
+const EVENT_MIN_GAP_MS = 6_000;
 const TRANSITION_MS = 1200;
 
 // What a display with no saved screensaver settings looks like: the original
 // black clock screen. Mirrors server DEFAULT_SCREENSAVER.
+// Only used when a display has no resolved config at all; the server always
+// sends a complete layout otherwise.
+const HIDDEN = { show: false, x: 50, y: 50, anchor: 'c' as const, scale: 100, opts: {} };
+const EMPTY_LAYOUT: ScreensaverSettings['layout'] = {
+  logo: { ...HIDDEN, show: true },
+  clock: { ...HIDDEN, show: true },
+  date: { ...HIDDEN, show: true },
+  weather: { ...HIDDEN, show: true },
+  forecast: { ...HIDDEN, show: true, opts: { days: 5 } },
+  today: { ...HIDDEN, show: true, opts: { max: 6 } },
+  people: { ...HIDDEN, x: 50, y: 94, anchor: 'b', opts: { balances: true, progress: true, kidsOnly: true } },
+  tonight: { ...HIDDEN, x: 70, y: 18 },
+  countdowns: { ...HIDDEN, x: 70, y: 80, opts: { max: 2 } },
+  announcement: { ...HIDDEN, x: 50, y: 5, anchor: 't' },
+};
 const FALLBACK: ScreensaverSettings = {
   mode: 'clock',
   background: { type: 'black', color: '#0f172a', imageId: null },
@@ -26,6 +45,8 @@ const FALLBACK: ScreensaverSettings = {
   showClock: true,
   showWeather: true,
   showToday: true,
+  layout: applyPreset(EMPTY_LAYOUT, 'center'),
+  eventMode: false,
 };
 
 interface PhotoInfo extends OrderPhoto {
@@ -37,22 +58,6 @@ interface Slide {
   n: number; // unique per showing, so React keeps the same DOM node as a slide moves from "current" to "leaving"
   id: string;
   url: string;
-}
-
-function isAllDay(e: CalEvent): boolean {
-  return !!e.start?.date && !e.start?.dateTime;
-}
-
-function eventTime(e: CalEvent): string {
-  if (isAllDay(e)) return 'All day';
-  if (!e.start?.dateTime) return '';
-  return new Date(e.start.dateTime).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit', hour12: true });
-}
-
-function choreTime(hhmm: string | null): string {
-  if (!hhmm) return '';
-  const [hh, mm] = hhmm.split(':').map(Number);
-  return new Date(2000, 0, 1, hh, mm).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit', hour12: true });
 }
 
 // Resolves once the browser has the image downloaded AND decoded, so swapping
@@ -90,6 +95,14 @@ function PhotoLayer({
   const counterRef = useRef(0);
   const intervalRef = useRef(settings.intervalSec);
   intervalRef.current = settings.intervalSec;
+  const eventRef = useRef(settings.eventMode);
+  eventRef.current = settings.eventMode;
+  // Event mode: photos that showed up since the last look, oldest first, and
+  // the slideshow loop's "go now" hook.
+  const knownRef = useRef<Set<string> | null>(null);
+  const queueRef = useRef<string[]>([]);
+  const kickRef = useRef<(() => void) | null>(null);
+  const lastShownRef = useRef(0);
 
   // The list is refetched on a timer, not per slide, and the order is
   // recomputed from it every time a slide is picked - so a photo uploaded while
@@ -103,16 +116,27 @@ function PhotoLayer({
           if (stopped) return;
           photosRef.current = r.photos;
           setPhotos(r.photos);
+          // The very first list is "what was already here"; only photos that
+          // arrive after it count as new.
+          const known = knownRef.current;
+          if (known && eventRef.current) {
+            const fresh = r.photos.filter((ph) => !known.has(ph.id)).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+            if (fresh.length) {
+              queueRef.current.push(...fresh.map((ph) => ph.id));
+              kickRef.current?.();
+            }
+          }
+          knownRef.current = new Set(r.photos.map((ph) => ph.id));
         })
         .catch(() => undefined); // keep whatever list we already have
     };
     load();
-    const id = setInterval(load, PHOTO_LIST_REFRESH_MS);
+    const id = setInterval(load, settings.eventMode ? EVENT_REFRESH_MS : PHOTO_LIST_REFRESH_MS);
     return () => {
       stopped = true;
       clearInterval(id);
     };
-  }, []);
+  }, [settings.eventMode]);
 
   const hasPhotos = !!photos && photos.length > 0;
   useEffect(() => {
@@ -124,6 +148,7 @@ function PhotoLayer({
   useEffect(() => {
     let stopped = false;
     let timer: ReturnType<typeof setTimeout>;
+    let busy = false; // a photo is loading: a kick must not start a second step
     cursorRef.current = null;
     const step = async () => {
       const list = photosRef.current;
@@ -131,33 +156,66 @@ function PhotoLayer({
         timer = setTimeout(step, 2000); // nothing to show yet - check again shortly
         return;
       }
-      const next = nextPhoto(list, settings.order, seed, cursorRef.current);
-      if (!next) {
-        timer = setTimeout(step, 2000);
-        return;
+      // A photo that arrived while event mode is on plays before the normal
+      // order resumes. It does not move the cursor, so the rest of the show
+      // carries on exactly where it was.
+      let photo: PhotoInfo | undefined;
+      let fromQueue = false;
+      while (eventRef.current && queueRef.current.length) {
+        const id = queueRef.current.shift()!;
+        photo = list.find((ph) => ph.id === id);
+        if (photo) {
+          fromQueue = true;
+          break;
+        }
       }
-      // Advance the cursor before loading: a photo that fails to load is
-      // skipped instead of retried forever.
-      cursorRef.current = next.key;
-      const url = displayPhotoUrl(next.photo.id);
+      if (!photo) {
+        const next = nextPhoto(list, settings.order, seed, cursorRef.current);
+        if (!next) {
+          timer = setTimeout(step, 2000);
+          return;
+        }
+        // Advance the cursor before loading: a photo that fails to load is
+        // skipped instead of retried forever.
+        cursorRef.current = next.key;
+        photo = next.photo;
+      }
+      const url = displayPhotoUrl(photo.id);
+      busy = true;
       try {
         await preload(url);
       } catch {
+        busy = false;
         if (!stopped) timer = setTimeout(step, 500);
         return;
       }
+      busy = false;
       if (stopped) return;
+      const shown = photo;
       setSlides((s) => {
         // A one-photo pool "advances" to itself - don't re-run the transition.
-        if (s.cur?.id === next.photo.id) return s;
+        if (s.cur?.id === shown.id) return s;
         counterRef.current += 1;
-        return { prev: s.cur, cur: { n: counterRef.current, id: next.photo.id, url } };
+        return { prev: s.cur, cur: { n: counterRef.current, id: shown.id, url } };
       });
-      timer = setTimeout(step, Math.max(5, intervalRef.current) * 1000);
+      lastShownRef.current = Date.now();
+      // A queued photo shortens the wait for the next one so a burst of new
+      // photos plays through quickly, not one per interval.
+      const waitMs = fromQueue && queueRef.current.length ? EVENT_MIN_GAP_MS : Math.max(5, intervalRef.current) * 1000;
+      timer = setTimeout(step, waitMs);
+    };
+    // "A new photo just arrived": show it soon, but not on top of the slide
+    // that just appeared.
+    kickRef.current = () => {
+      if (busy) return;
+      clearTimeout(timer);
+      const since = Date.now() - lastShownRef.current;
+      timer = setTimeout(step, Math.max(0, EVENT_MIN_GAP_MS - since));
     };
     step();
     return () => {
       stopped = true;
+      kickRef.current = null;
       clearTimeout(timer);
     };
   }, [settings.order, seed]);
@@ -244,28 +302,34 @@ function SlideView({
   );
 }
 
-// Full-screen clock + "at a glance" (today's chores/events) + weather, shown
-// after DisplayConfig.screensaverMinutes of no touch/mouse/key activity (see
-// the idle-timer effect in Display.tsx). Tapping anywhere dismisses it - the
-// tap itself also counts as activity via the same document-level listeners,
-// so the idle timer restarts automatically.
-//
-// What's behind the clock is the display's screensaver settings: plain black
-// (the original look), a solid color, a still image, or a photo slideshow.
+// The idle screen: a background (plain black, a color, a still image or a photo
+// slideshow) with the display's overlay widgets on top - clock, date, weather,
+// today's list, who has done what, and so on - placed by the display's saved
+// layout. It shows after DisplayConfig.screensaverMinutes of no touch/mouse/key
+// activity (see the idle-timer effect in Display.tsx). Tapping anywhere
+// dismisses it - the tap itself also counts as activity via the same
+// document-level listeners, so the idle timer restarts automatically.
 export default function Screensaver({
   weather,
   onDismiss,
   config,
+  household,
+  tokenIcon,
 }: {
   weather: WeatherNow | null;
   onDismiss: () => void;
   config?: ResolvedDisplayConfig | null;
+  household?: OverlayHousehold | null;
+  tokenIcon?: string;
 }) {
   const [now, setNow] = useState(new Date());
   const [summary, setSummary] = useState<DisplayTodaySummary | null>(null);
+  const [people, setPeople] = useState<ScreensaverPeopleGlance | null>(null);
   const [photosShowing, setPhotosShowing] = useState(false);
   const settings = config?.screensaver ?? FALLBACK;
   const seed = settings.seed || config?.id || 'roost';
+  const layout = settings.layout;
+  const wantPeople = layout.people.show;
 
   useEffect(() => {
     // Only hours and minutes are shown, so tick once a minute (just after it
@@ -284,13 +348,19 @@ export default function Screensaver({
 
   // Refetches only while this component is mounted (i.e. only while the
   // screensaver is actually showing) - no point polling chores/events in the
-  // background when nobody's looking at this view.
+  // background when nobody's looking at this view. The people feed is only
+  // asked for while that widget is switched on.
   useEffect(() => {
     let stopped = false;
     const load = () => {
       dget<DisplayTodaySummary>('/display/today')
         .then((s) => !stopped && setSummary(s))
         .catch(() => undefined);
+      if (wantPeople) {
+        dget<ScreensaverPeopleGlance>('/display/people-glance')
+          .then((g) => !stopped && setPeople(g))
+          .catch(() => undefined);
+      }
     };
     load();
     const id = setInterval(load, REFRESH_MS);
@@ -298,10 +368,19 @@ export default function Screensaver({
       stopped = true;
       clearInterval(id);
     };
-  }, []);
+  }, [wantPeople]);
 
-  const chores = summary?.chores ?? [];
-  const events = summary?.events ?? [];
+  // A widget about something this display doesn't show (dinner, countdowns,
+  // announcements) stays blank here too, same as on the main kiosk screen.
+  const feat = (f: string) => !config || config.enabledFeatures.includes(f);
+  const shownHousehold: OverlayHousehold | null = household
+    ? {
+        today: household.today,
+        meals: feat('meals') ? household.meals : [],
+        countdowns: feat('countdowns') ? household.countdowns : [],
+        announcements: feat('announcements') ? household.announcements : [],
+      }
+    : null;
 
   const bg = settings.background;
   const bgImage = bg.type === 'image' && bg.imageId ? displayPhotoUrl(bg.imageId) : null;
@@ -309,107 +388,12 @@ export default function Screensaver({
   const photoMode = settings.mode === 'photos';
   // Anything image-like behind the text gets the dim layer so the clock stays legible.
   const imageBehind = photosShowing || !!bgImage;
-  const photoText = imageBehind; // lighter secondary text + a soft shadow over a photo
-  // The app theme restyles text-slate-* classes ahead of inline colors, so when a photo is
-  // behind the text those classes are dropped and the inline light colors below apply.
-  const tone = (c: string) => (photoText ? '' : c);
-  const sub: CSSProperties = photoText ? { color: 'rgba(255,255,255,0.85)' } : {};
-  const subMuted: CSSProperties = photoText ? { color: 'rgba(255,255,255,0.7)' } : {};
-  const shadow: CSSProperties = imageBehind ? { textShadow: '0 1px 8px rgba(0,0,0,0.7), 0 0 2px rgba(0,0,0,0.5)' } : {};
 
-  const centered = settings.position === 'center';
-  const corner = settings.position;
-  // Drift direction: toward the middle of the screen from whichever corner, so
-  // the slow burn-in-protecting wander never pushes the block off an edge.
-  const dx = centered ? '3vw' : corner.endsWith('left') ? '1.5vw' : '-1.5vw';
-  const dy = centered ? '2vh' : corner.startsWith('top') ? '1vh' : '-1vh';
-
-  const clockBlock = (compact: boolean) => (
-    <div className={`flex flex-col gap-3 ${compact ? 'items-start' : 'items-center md:items-start'}`}>
-      {settings.showClock && (
-        <>
-          {!compact && !photoMode && <Logo size={40} />}
-          <div className={`${compact ? 'text-6xl' : 'text-7xl'} font-bold tabular-nums`} style={shadow}>
-            {now.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit', hour12: true })}
-          </div>
-        </>
-      )}
-      {(settings.showClock || (settings.showWeather && weather)) && (
-        <div className={`flex items-center gap-3 text-lg ${tone('text-slate-400')}`} style={{ ...sub, ...shadow }}>
-          {settings.showClock && <span>{now.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</span>}
-          {settings.showWeather && weather && (
-            <span title={weather.label}>
-              {weather.icon} {weather.tempF}°F
-            </span>
-          )}
-        </div>
-      )}
-      {!compact && settings.showWeather && weather && weather.forecast.length > 0 && (
-        <div className="mt-2 flex gap-3">
-          {weather.forecast.slice(0, 7).map((d) => (
-            <div key={d.date} className={`flex flex-col items-center gap-0.5 text-xs ${tone('text-slate-400')}`} style={{ ...sub, ...shadow }} title={d.label}>
-              <span>{parseLocalDate(d.date).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric' })}</span>
-              <span className="text-base">{d.icon}</span>
-              <span>
-                {d.hi}°
-                <span className={tone('text-slate-600')} style={subMuted}>
-                  /{d.lo}°
-                </span>
-              </span>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-
-  const todayBlock = (compact: boolean) => {
-    const rows = [
-      ...events.map((e) => ({ key: `e${e.id}`, time: eventTime(e), label: e.title || 'Untitled event', who: '' })),
-      ...chores.map((c) => ({ key: `c${c.id}`, time: choreTime(c.dueTime) || 'Today', label: c.title, who: c.assignedTo })),
-    ];
-    const shown = compact ? rows.slice(0, 6) : rows;
-    return (
-      <div className={`w-full text-left ${compact ? 'max-w-xs' : 'max-w-sm'}`}>
-        <div className={`text-sm font-semibold uppercase tracking-wide ${tone('text-slate-500')}`} style={{ ...subMuted, ...shadow }}>
-          Today
-        </div>
-        <ul className={`mt-2 space-y-1.5 ${compact ? 'text-base' : 'text-lg'}`} style={shadow}>
-          {shown.map((r) => (
-            <li key={r.key} className="flex items-baseline gap-2">
-              <span className={`w-20 shrink-0 text-sm ${tone('text-slate-500')}`} style={subMuted}>
-                {r.time}
-              </span>
-              <span className="truncate">
-                {r.label}
-                {r.who && (
-                  <span className={tone('text-slate-500')} style={subMuted}>
-                    {' '}
-                    · {r.who}
-                  </span>
-                )}
-              </span>
-            </li>
-          ))}
-          {rows.length === 0 && (
-            <li className={tone('text-slate-500')} style={subMuted}>
-              Nothing on the books today.
-            </li>
-          )}
-        </ul>
-      </div>
-    );
-  };
-
-  const showAnything = settings.showClock || settings.showToday || (settings.showWeather && !!weather);
-  // Light mode skips the burn-in drift (a looping transform on the whole block).
-  const driftStyle: CSSProperties = isPerfLow() ? {} : { animation: 'rhq-screensaver-drift 90s ease-in-out infinite', ['--dx' as string]: dx, ['--dy' as string]: dy };
-  const cornerPos: CSSProperties = {
-    position: 'absolute',
-    padding: 'clamp(24px, 5vw, 64px)',
-    ...(corner.startsWith('top') ? { top: 0 } : { bottom: 0 }),
-    ...(corner.endsWith('left') ? { left: 0 } : { right: 0 }),
-  };
+  // Burn-in protection: the whole overlay wanders a little on a long loop.
+  // Light mode skips it (a looping transform on a full-screen layer).
+  const driftStyle: CSSProperties = isPerfLow()
+    ? {}
+    : { animation: 'rhq-screensaver-drift 90s ease-in-out infinite', ['--dx' as string]: '1.2vw', ['--dy' as string]: '0.8vh' };
 
   return (
     <div
@@ -427,10 +411,6 @@ export default function Screensaver({
       className="fixed inset-0 z-[100] cursor-pointer overflow-hidden text-white"
       style={{ backgroundColor: bgColor }}
     >
-      {/* Slow drift so the bright clock text isn't pinned to the exact same
-          pixels for hours at a stretch - cheap insurance against LCD burn-in,
-          imperceptible as motion. The Ken Burns / transition keyframes below
-          belong to the photo slideshow. */}
       <style>{`
         @keyframes rhq-screensaver-drift {
           0%, 100% { transform: translate(0, 0); }
@@ -450,24 +430,18 @@ export default function Screensaver({
       {photoMode && <PhotoLayer settings={settings} seed={seed} onHasPhotos={setPhotosShowing} />}
       {imageBehind && settings.dim > 0 && <div style={{ position: 'absolute', inset: 0, backgroundColor: `rgba(0,0,0,${settings.dim / 100})` }} />}
 
-      {showAnything && centered && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center gap-8 px-8">
-          <div
-            className="flex w-full max-w-4xl flex-col items-center gap-8 md:flex-row md:items-start md:justify-between"
-            style={driftStyle}
-          >
-            {clockBlock(false)}
-            {settings.showToday && todayBlock(false)}
-          </div>
-          {!photoMode && <div className="text-sm text-slate-600">Tap to wake</div>}
-        </div>
-      )}
-      {showAnything && !centered && (
-        <div className="flex max-w-full flex-col gap-6" style={{ ...cornerPos, ...driftStyle }}>
-          {clockBlock(true)}
-          {settings.showToday && todayBlock(true)}
-        </div>
-      )}
+      <ScreensaverOverlay
+        layout={layout}
+        drift={driftStyle}
+        data={{
+          now,
+          weather,
+          today: summary,
+          people,
+          household: shownHousehold,
+          tokenIcon: tokenIcon ?? 'coins',
+        }}
+      />
     </div>
   );
 }

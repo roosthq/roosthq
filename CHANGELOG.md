@@ -53,6 +53,17 @@ All notable changes to Roost HQ. Releases are git tags (`v0.1.0`); the default
 - Help text and hints that still pointed at "Store > Games" or "the Prizes tab" now point at Play > Games and Store > Prize pool.
 
 ### Added
+- Screensaver **layout editor** (Settings, Displays, Screensaver, Layout). Every item on the
+  screensaver is now a widget you can place by dragging it around a live preview, resize, pin by any
+  edge or corner, and switch on or off. The preview can be shown as wide, boxy or portrait, and
+  "Start from" buttons set a corner or centered arrangement. Positions are saved as percentages, so
+  one layout works on any screen shape, and a widget that would fall off a narrow screen is nudged
+  back on.
+- New screensaver widgets: **People** (each kid's chores done today and token balance, with switches
+  for either; balances only appear for people with tokens on), **Tonight's dinner**, **Countdowns**,
+  **Announcement**, a separate **Forecast**, a **Logo**, and a 24-hour clock option. They start hidden.
+- **Event mode** for the photo slideshow: the photo list is checked every 10 seconds and a photo someone
+  just added plays next instead of waiting for its place in the shuffle.
 - Evening "mark your chores" reminder (off by default; turn it on in Settings, Features, Chores, and
   pick a time). Once a day, if chores are still open, each person gets a notification listing
   theirs, adults get one summary of who has what left, and kiosks show a banner with a chime.

@@ -126,6 +126,14 @@ export class DisplayController {
     return this.displays.membersFor(ctx.familyId, resolved.locationId);
   }
 
+  // Who is home and how their day is going, for the screensaver's "people" widget.
+  @UseGuards(DisplayOrUserGuard)
+  @Get('people-glance')
+  async peopleGlance(@FamilyCtx() ctx: FamilyContext, @Query('config') config?: string) {
+    const resolved = await this.displays.resolveConfig(ctx.familyId, ctx.displayConfigId ?? config);
+    return this.displays.peopleGlance(ctx.familyId, resolved);
+  }
+
   // Family-wide token balances for the idle picker (see DisplaysService.balancesFor).
   @UseGuards(DisplayOrUserGuard)
   @Get('balances')

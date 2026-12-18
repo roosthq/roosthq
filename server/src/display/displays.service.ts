@@ -313,6 +313,69 @@ export class DisplaysService {
     }));
   }
 
+  // "Family at a glance" for the screensaver: who is here, how far along each
+  // person is with today's chores, and (when tokens are on) their balance.
+  // Readable with just the display token, like the picker's own data.
+  //
+  // What it never sends: a balance for anyone with tokens turned off, or any
+  // balance at all when the Tokens feature is off; chore counts when Chores is
+  // off. The screensaver then simply has nothing to draw for that part.
+  async peopleGlance(familyId: string, config: ResolvedConfig) {
+    const [members, tokensOn, choresOn] = await Promise.all([
+      this.membersFor(familyId, config.locationId),
+      isFeatureEnabled(this.prisma, familyId, 'tokens'),
+      isFeatureEnabled(this.prisma, familyId, 'chores'),
+    ]);
+    const tz = await this.resolveTimezone(config.locationId);
+    const key = todayKeyInZone(tz);
+    const progress = new Map<string, { done: number; total: number }>();
+    if (choresOn) {
+      const instances = await this.prisma.choreInstance.findMany({
+        where: {
+          status: { in: ['OPEN', 'PENDING', 'APPROVED', 'MISSED'] },
+          dueDate: { gte: startOfDayInZone(key, tz), lte: endOfDayInZone(key, tz) },
+          chore: {
+            familyId,
+            ...(config.locationId ? { OR: [{ locationId: null }, { locationId: config.locationId }] } : {}),
+          },
+        },
+        select: {
+          status: true,
+          claimedByUserId: true,
+          chore: { select: { assignmentType: true, assignees: { select: { userId: true } } } },
+        },
+      });
+      for (const i of instances) {
+        // A "do it once, anyone" chore counts for whoever claimed it; an
+        // unclaimed one belongs to nobody yet. A named chore counts for each
+        // person it is assigned to.
+        const people = i.chore.assignmentType === 'ANYONE' ? (i.claimedByUserId ? [i.claimedByUserId] : []) : i.chore.assignees.map((a) => a.userId);
+        const done = i.status === 'PENDING' || i.status === 'APPROVED';
+        for (const uid of people) {
+          const e = progress.get(uid) ?? { done: 0, total: 0 };
+          e.total += 1;
+          if (done) e.done += 1;
+          progress.set(uid, e);
+        }
+      }
+    }
+    const balances = tokensOn ? new Map((await this.chores.balances(familyId)).map((b) => [b.userId, b.balance])) : new Map<string, number>();
+    return {
+      choresOn,
+      tokensOn,
+      people: members.map((m) => ({
+        id: m.id,
+        displayName: m.displayName,
+        role: m.role,
+        avatar: m.avatar,
+        presenceStatus: m.presenceStatus,
+        balance: tokensOn && !m.tokensDisabled ? (balances.get(m.id) ?? 0) : null,
+        done: progress.get(m.id)?.done ?? 0,
+        total: progress.get(m.id)?.total ?? 0,
+      })),
+    };
+  }
+
   // Calendars explicitly shared to this location (see calendar-visibility.ts
   // / PLANNING.md §16) - or every shared family calendar when there's no
   // location scope (an unscoped display is family-wide by design, so no

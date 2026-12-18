@@ -6,13 +6,17 @@
 // `size` is a design px value at the app's default 16px root font size; it's
 // converted to rem here (not set as raw width/height attributes) so the whole
 // lockup scales with data-font-size exactly like every other text-* element.
-export default function Logo({ size = 28, wordmark = true }: { size?: number; wordmark?: boolean }) {
+// `em` sizes the lockup in em instead of rem (size / 10 em), so it scales with
+// whatever font-size its container sets - the screensaver widgets use that.
+export default function Logo({ size = 28, wordmark = true, em = false }: { size?: number; wordmark?: boolean; em?: boolean }) {
   const w = Math.round((size * 56) / 64);
+  const unit = em ? 'em' : 'rem';
+  const div = em ? 10 : 16;
   return (
     <span className="inline-flex items-center gap-2">
       <svg
         viewBox="0 0 56 64"
-        style={{ width: `${w / 16}rem`, height: `${size / 16}rem` }}
+        style={{ width: `${w / div}${unit}`, height: `${size / div}${unit}` }}
         role="img"
         aria-label="Roost HQ"
       >
@@ -59,7 +63,7 @@ export default function Logo({ size = 28, wordmark = true }: { size?: number; wo
         <rect x="40" y="56" width="8" height="8" className="owl-body" />
       </svg>
       {wordmark && (
-        <span className="font-bold tracking-tight" style={{ fontSize: `${(size * 0.57) / 16}rem` }}>
+        <span className="font-bold tracking-tight" style={{ fontSize: `${(size * 0.57) / div}${unit}` }}>
           Roost <span style={{ color: 'var(--accent)', fontWeight: 400 }}>HQ</span>
         </span>
       )}
