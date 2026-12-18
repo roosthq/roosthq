@@ -56,6 +56,7 @@ import PendingPanel from './PendingPanel';
 const TokenAdjustModal = lazyBoundary(() => import('./TokenAdjustModal'));
 const DinnerWeekModal = lazyBoundary(() => import('./DinnerWeekModal'));
 const KioskStatsModal = lazyBoundary(() => import('./KioskStatsModal'));
+const KioskHelpModal = lazyBoundary(() => import('./KioskHelpModal'));
 import AwardCelebration from './AwardCelebration';
 import PresenceModal from './PresenceModal';
 const RulesPage = lazyBoundary(() => import('./pages/RulesPage'));
@@ -174,6 +175,7 @@ export default function Display() {
   const [revealedCountdowns, setRevealedCountdowns] = useState<Set<string>>(new Set());
   const [kioskRulesOpen, setKioskRulesOpen] = useState(false);
   const [kioskStatsOpen, setKioskStatsOpen] = useState(false);
+  const [kioskHelpOpen, setKioskHelpOpen] = useState(false);
   const [learningSubject, setLearningSubject] = useState<EduSubject | null>(null);
   // Set when a session was opened from the Monster Den's Hunt button (a grade below the kid's own).
   const [learningGrade, setLearningGrade] = useState<number | undefined>(undefined);
@@ -1004,6 +1006,14 @@ export default function Display() {
             🌙
           </button>
           <button
+            onClick={() => setKioskHelpOpen(true)}
+            title="Help - how to use this screen"
+            aria-label="Help"
+            className="kiosk-compact-btn rounded border px-2 py-1 text-sm text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+          >
+            ?
+          </button>
+          <button
             onClick={hardReload}
             title="Refresh"
             className="kiosk-compact-btn rounded border px-2 py-1 text-sm text-slate-400 hover:bg-slate-100 hover:text-slate-600"
@@ -1502,6 +1512,21 @@ export default function Display() {
           kioskToken={active?.token}
           kioskDisplay
           onClose={() => setDinnerWeekOpen(false)}
+        />
+      )}
+
+      {kioskHelpOpen && (
+        <KioskHelpModal
+          flags={{
+            chores: showChores,
+            tokens: famOn('tokens'),
+            store: showPrizes,
+            games: showMiniGames,
+            learning: showLearningGames,
+            meals: showMeals,
+            rules: famOn('rules'),
+          }}
+          onClose={() => setKioskHelpOpen(false)}
         />
       )}
 

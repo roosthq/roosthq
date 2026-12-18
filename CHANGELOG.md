@@ -53,6 +53,11 @@ All notable changes to Roost HQ. Releases are git tags (`v0.1.0`); the default
 - Help text and hints that still pointed at "Store > Games" or "the Prizes tab" now point at Play > Games and Store > Prize pool.
 
 ### Added
+- Wall display Help: a "?" button in the kiosk header opens a "How to use this screen" overlay with
+  short cards (pick yourself, mark a chore done, Store, games, learn, rules, status, screensaver) that
+  match whichever features that display has on, plus a QR code to the full online guide. It is drawn
+  by the app itself, so the kiosk never leaves the page and it works without internet.
+- Help & guide link in the account menu of the full app (opens the online guide in a new tab).
 - Screensaver photo sources (Family Settings, Displays, Screensaver photos):
   - **Add photos from phones**: make a QR code for an album; anyone who scans it can send photos
     from a phone with no sign-in. Photos are shrunk on the phone and their location is removed.
