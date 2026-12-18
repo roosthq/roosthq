@@ -18,6 +18,8 @@ All notable changes to Roost HQ. Releases are git tags (`v0.1.0`); the default
   Locations moved from its own tab into the Family tab.
 
 ### Fixed
+- A countdown whose day has passed no longer sticks around saying "today". It drops off the
+  Household list, the kiosk and the screensaver once the day is over (the entry itself is kept).
 - Photo screensaver: the blurred fill behind "fit" photos is back on every display. Light mode had
   switched it off.
 - Streak freezes an adult gave or took back can now be deleted from the person's history, which

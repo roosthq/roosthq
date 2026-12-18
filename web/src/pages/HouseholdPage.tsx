@@ -513,7 +513,9 @@ function CountdownsSection({ isAdult, scope }: { isAdult: boolean; scope: string
       return { id: `bday-${m.id}`, title: `${m.displayName}'s birthday`, emoji: 'cake', date: next }; // Lucide name, not a raw emoji
     })
     .filter((b) => daysUntil(b.date) <= 90);
-  const allItems = [...items, ...birthdayItems].sort((a, b) => a.date.localeCompare(b.date));
+  // Anything whose day has passed is over: a stale list (page left open past
+  // midnight) drops it here too, not just on the next fetch.
+  const allItems = [...items, ...birthdayItems].filter((c) => daysUntil(c.date) >= 0).sort((a, b) => a.date.localeCompare(b.date));
   useEffect(() => {
     refresh();
   }, [refresh]);
@@ -544,7 +546,7 @@ function CountdownsSection({ isAdult, scope }: { isAdult: boolean; scope: string
                 <span className="block text-xs text-slate-400">{formatDate(new Date(`${c.date}T00:00:00`))}</span>
               </span>
               <span className="text-lg font-bold" style={{ color: 'var(--accent)' }}>
-                {days <= 0 ? '🎊 today!' : `${days}d`}
+                {days === 0 ? '🎊 today!' : `${days}d`}
               </span>
               {isAdult && !c.id.startsWith('bday-') && (
                 <button onClick={() => api.deleteCountdown(c.id).then(refresh)} className="text-xs text-slate-400 hover:text-red-500">

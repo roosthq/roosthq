@@ -58,6 +58,11 @@ function choreTime(hhmm: string | null): string {
   return new Date(2000, 0, 1, hh, mm).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit', hour12: true });
 }
 
+function localDateKey(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 function daysUntil(todayKey: string, date: string): number {
   const a = parseLocalDate(todayKey).getTime();
   const b = parseLocalDate(date).getTime();
@@ -224,18 +229,22 @@ function TonightW({ d }: { d: OverlayData }) {
 
 function CountdownsW({ p, d }: { p: ScreensaverWidgetPlacement; d: OverlayData }) {
   const h = d.household;
-  const list = (h?.countdowns ?? []).slice(0, p.opts.max ?? 2);
+  // The bundle can be a day old when the screensaver runs past midnight, so count
+  // from whichever "today" is later and drop anything already over.
+  const nowKey = localDateKey();
+  const todayKey = h && h.today > nowKey ? h.today : nowKey;
+  const list = (h?.countdowns ?? []).filter((c) => daysUntil(todayKey, c.date) >= 0).slice(0, p.opts.max ?? 2);
   if (!h || list.length === 0) return null;
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.7em' }}>
       {list.map((c) => {
-        const n = daysUntil(h.today, c.date);
+        const n = daysUntil(todayKey, c.date);
         return (
           <div key={c.id} style={{ display: 'flex', alignItems: 'center', gap: '0.7em' }}>
             <span style={{ fontSize: '2em' }}>{c.emoji}</span>
             <div>
               <div style={{ fontSize: '1.5em', fontWeight: 600, lineHeight: 1.1 }}>{c.title}</div>
-              <div style={{ fontSize: '1.1em', color: SOFT }}>{n <= 0 ? 'Today' : n === 1 ? 'Tomorrow' : `in ${n} days`}</div>
+              <div style={{ fontSize: '1.1em', color: SOFT }}>{n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : `in ${n} days`}</div>
             </div>
           </div>
         );

@@ -281,7 +281,14 @@ export class HouseholdService {
 
   async countdowns(familyId: string, locationId?: string | null) {
     if (!(await this.featureEnabled(familyId, 'countdowns'))) return [];
-    return this.prisma.countdown.findMany({ where: { familyId, ...this.scope(locationId) }, orderBy: { date: 'asc' } });
+    // A countdown is over once its day has passed: it drops off the list (the row
+    // stays in the database, nothing is deleted). "Today" is the household's own day.
+    const key = todayKeyInZone(await this.resolveTimezone(locationId));
+    const today = `${key.y}-${String(key.m).padStart(2, '0')}-${String(key.d).padStart(2, '0')}`;
+    return this.prisma.countdown.findMany({
+      where: { familyId, date: { gte: today }, ...this.scope(locationId) },
+      orderBy: { date: 'asc' },
+    });
   }
 
   async addCountdown(

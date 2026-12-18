@@ -814,7 +814,10 @@ export default function Display() {
   const showCountdowns = config.enabledFeatures.includes('countdowns') && famOn('countdowns');
   const showAnnouncements = config.enabledFeatures.includes('announcements') && famOn('announcements');
   const todayMeal = household?.meals.find((m) => m.date === household.today);
-  const upcomingCountdowns = (household?.countdowns ?? []).slice(0, 3);
+  // Passed countdowns drop off at midnight even if the bundle was fetched yesterday.
+  const upcomingCountdowns = (household?.countdowns ?? [])
+    .filter((c) => new Date(`${c.date}T00:00:00`).getTime() >= new Date(new Date().setHours(0, 0, 0, 0)).getTime())
+    .slice(0, 3);
   // Bedtime mode: inside the configured window the kiosk dims to a good-night
   // screen; a tap "peeks" for 5 minutes. Window may cross midnight.
   const inBedtime = (() => {
