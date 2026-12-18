@@ -42,9 +42,9 @@ export class ChoresController {
   // unlike the main list's per-chore 5-instance cap. Declared before the
   // :id route so /chores/history doesn't get swallowed as a chore id.
   @Get('history')
-  history(@CurrentUser() u: SessionPayload, @Query('choreId') choreId?: string, @Query('skip') skip?: string, @Query('take') take?: string) {
+  history(@CurrentUser() u: SessionPayload, @Query('choreId') choreId?: string, @Query('skip') skip?: string, @Query('take') take?: string, @Query('missed') missed?: string) {
     const p = parsePageParams(skip, take);
-    return this.chores.history(u.familyId, u.userId, choreId, p.skip, p.take);
+    return this.chores.history(u.familyId, u.userId, choreId, p.skip, p.take, missed === '1');
   }
 
   // Owner/family-manager-only picker source for deleted chores, so their

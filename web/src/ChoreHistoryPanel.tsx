@@ -31,13 +31,14 @@ const STATUS_COLOR: Record<string, string> = {
 export default function ChoreHistoryPanel() {
   const [open, setOpen] = useState(false);
   const [choreFilter, setChoreFilter] = useState('');
+  const [missedOnly, setMissedOnly] = useState(false);
 
   // Gated on `open` inside the fetcher itself (returning an empty page while
   // closed) rather than skipping the hook call - hooks can't be conditional,
   // and this still means nothing fetches until the panel's opened once.
   const page = usePaginatedList(
-    (skip) => (open ? api.choreHistory(choreFilter || undefined, skip) : Promise.resolve({ items: [], hasMore: false })),
-    [open, choreFilter],
+    (skip) => (open ? api.choreHistory(choreFilter || undefined, skip, 50, missedOnly) : Promise.resolve({ items: [], hasMore: false })),
+    [open, choreFilter, missedOnly],
   );
   const rows = page.items;
 
@@ -82,6 +83,11 @@ export default function ChoreHistoryPanel() {
                   {title}
                 </option>
               ))}
+            </select>
+            <span className="text-slate-500">Show</span>
+            <select value={missedOnly ? 'missed' : 'all'} onChange={(e) => setMissedOnly(e.target.value === 'missed')} className="rounded border px-2 py-1">
+              <option value="all">Everything</option>
+              <option value="missed">Missed (can be marked done)</option>
             </select>
             <span className="text-slate-400">
               {rows.length} occurrence{rows.length === 1 ? '' : 's'}

@@ -2112,9 +2112,10 @@ export const api = {
   balances: () => req<Balance[]>('/chores/balances'),
   // Adults-only full activity log (no per-chore cap, unlike the main list) -
   // omit choreId for everything, or pass it to drill into one chore.
-  choreHistory: (choreId?: string, skip = 0, take = 50) => {
+  choreHistory: (choreId?: string, skip = 0, take = 50, missedOnly = false) => {
     const sp = new URLSearchParams({ skip: String(skip), take: String(take) });
     if (choreId) sp.set('choreId', choreId);
+    if (missedOnly) sp.set('missed', '1');
     return req<{ items: ChoreHistoryEntry[]; hasMore: boolean }>(`/chores/history?${sp}`);
   },
   // Owner/family-manager only - server 403s anyone else.

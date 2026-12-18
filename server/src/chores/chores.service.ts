@@ -1607,27 +1607,37 @@ export class ChoresService {
   // common/pagination.ts) - this used to hard-cap at 300 with no way past
   // it, which was a real limitation once a family's had this running long
   // enough to actually hit it, not just "plenty for spot checks".
-  async history(familyId: string, actorId: string, choreId?: string, skip = 0, take = 50) {
+  async history(familyId: string, actorId: string, choreId?: string, skip = 0, take = 50, missedOnly = false) {
     await this.assertAdult(actorId);
     if (choreId) await this.ownedChore(familyId, choreId);
-    const instances = await this.prisma.choreInstance.findMany({
-      where: { chore: { familyId }, ...(choreId ? { choreId } : {}) },
-      // completedAt first (most-recently-ACTED-ON first - MySQL sorts NULL
-      // last in a DESC order, so every OPEN/MISSED row with no completedAt
-      // falls after everything that's actually happened), dueDate as the
-      // tiebreaker among those. Sorting by dueDate alone (the original
-      // behavior) put a chore completed/approved TODAY, but originally due
-      // weeks ago, buried far down the list instead of at the top where
-      // "recent activity" is supposed to show it - confirmed as exactly
-      // what made a real approval look like it never happened.
-      orderBy: [{ completedAt: 'desc' }, { dueDate: 'desc' }],
-      skip,
-      take: take + 1,
+    // One timeline: each row sits at the moment it happened (completedAt) or, for
+    // a miss that never got completed, the day it was due. Sorting by completedAt
+    // alone sank every MISSED row (NULL completedAt) below ALL completed history,
+    // so a real miss was invisible until you paged past everything. Upcoming
+    // (not yet due) occurrences are not history, so they are left out. Prisma
+    // can't order by COALESCE, so the page of ids comes from SQL and the rows
+    // are loaded in that order.
+    const missedSql = missedOnly
+      ? Prisma.sql`AND (i.status = 'MISSED' OR (i.status = 'OPEN' AND i.dueDate < NOW(3)))`
+      : Prisma.empty;
+    const choreSql = choreId ? Prisma.sql`AND i.choreId = ${choreId}` : Prisma.empty;
+    const idRows = await this.prisma.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+      SELECT i.id FROM ChoreInstance i
+      JOIN Chore c ON c.id = i.choreId
+      WHERE c.familyId = ${familyId}
+        AND NOT (i.status = 'OPEN' AND i.dueDate >= NOW(3))
+        ${choreSql} ${missedSql}
+      ORDER BY COALESCE(i.completedAt, i.dueDate) DESC, i.dueDate DESC, i.id DESC
+      LIMIT ${take + 1} OFFSET ${skip}`);
+    const found = await this.prisma.choreInstance.findMany({
+      where: { id: { in: idRows.map((r) => r.id) } },
       include: {
         chore: { select: { id: true, title: true, assignmentType: true, assignees: { select: { userId: true } } } },
         approvedByUser: { select: { id: true, displayName: true } },
       },
     });
+    const byId = new Map(found.map((r) => [r.id, r]));
+    const instances = idRows.map((r) => byId.get(r.id)).filter((r): r is NonNullable<typeof r> => !!r);
     const { items, hasMore } = paginate(instances, take);
     // claimedByUserId isn't a real relation (it's shared with the SPECIFIC-
     // assignment meaning too), so resolve display names separately rather
