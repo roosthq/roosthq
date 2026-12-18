@@ -1629,7 +1629,7 @@ export class ChoresService {
     const found = await this.prisma.choreInstance.findMany({
       where: { id: { in: idRows.map((r) => r.id) } },
       include: {
-        chore: { select: { id: true, title: true, assignmentType: true, assignees: { select: { userId: true } } } },
+        chore: { select: { id: true, title: true, assignmentType: true, assignees: { select: { userId: true, user: { select: { displayName: true } } } } } },
         approvedByUser: { select: { id: true, displayName: true } },
       },
     });
@@ -1651,6 +1651,7 @@ export class ChoresService {
         choreTitle: i.chore.title,
         choreAssignmentType: i.chore.assignmentType,
         assigneeIds: i.chore.assignees.map((a) => a.userId),
+        assigneeNames: i.chore.assignees.map((a) => a.user.displayName),
         status: i.status,
         dueDate: i.dueDate,
         completedAt: i.completedAt,

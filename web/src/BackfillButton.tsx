@@ -100,7 +100,7 @@ export default function BackfillButton({
       disabled={busy}
       onClick={start}
       title="They forgot to tap it. Mark it done for them, as if on time."
-      className="rounded-md border border-green-600 px-3 py-1 text-xs text-green-700 hover:bg-green-50 disabled:opacity-50"
+      className="rounded-md bg-green-600 px-3 py-1 text-xs font-medium text-white hover:bg-green-500 disabled:opacity-50"
     >
       Mark done for them
     </button>

@@ -452,6 +452,7 @@ export interface ChoreHistoryEntry {
   // marking a missed occurrence done after the fact.
   choreAssignmentType: 'SPECIFIC' | 'ANYONE';
   assigneeIds: string[];
+  assigneeNames: string[];
 }
 
 // One entry in a chore's settings-change audit trail (create/edit/delete,

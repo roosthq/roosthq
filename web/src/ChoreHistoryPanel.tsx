@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, DATA_REFRESH_EVENT } from './api';
-import { formatDateTime } from './dateFormat';
+import { formatDate, formatDateTime } from './dateFormat';
 import { usePaginatedList } from './usePaginatedList';
 import LoadMoreButton from './LoadMoreButton';
 import BackfillButton from './BackfillButton';
@@ -56,11 +56,41 @@ export default function ChoreHistoryPanel() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- page.reload is stable per (open, choreFilter); open itself is read fresh via closure each call
   }, [open]);
 
+  // The dropdown must not shrink to the chores in the CURRENT rows: once a
+  // chore is picked the rows are only that chore, so deriving options from
+  // them left "All chores" and the one selected. Load the family's chores
+  // once, and remember every title seen in rows (covers deleted chores).
+  const known = useRef(new Map<string, string>());
+  const [allChores, setAllChores] = useState<Array<{ id: string; title: string }>>([]);
+  useEffect(() => {
+    if (!open) return;
+    let live = true;
+    api.chores().then((cs) => live && setAllChores(cs.map((c) => ({ id: c.id, title: c.title })))).catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [open]);
   const choreOptions = useMemo(() => {
-    const seen = new Map<string, string>();
-    for (const r of rows) if (!seen.has(r.choreId)) seen.set(r.choreId, r.choreTitle);
-    return [...seen.entries()];
-  }, [rows]);
+    for (const r of rows) known.current.set(r.choreId, r.choreTitle);
+    for (const c of allChores) known.current.set(c.id, c.title);
+    return [...known.current.entries()].sort((x, y) => x[1].localeCompare(y[1]));
+  }, [rows, allChores]);
+
+  const who = (r: (typeof rows)[number]) =>
+    r.claimedByName ?? (r.choreAssignmentType === 'SPECIFIC' && r.assigneeNames.length ? r.assigneeNames.join(', ') : 'Anyone');
+  const canBackfill = (r: (typeof rows)[number]) =>
+    (r.status === 'MISSED' || (r.status === 'OPEN' && new Date(r.dueDate).getTime() < Date.now())) &&
+    Date.now() - new Date(r.dueDate).getTime() <= 14 * 86_400_000;
+  const backfillBtn = (r: (typeof rows)[number]) => (
+    <BackfillButton
+      client={api}
+      instanceId={r.id}
+      assignmentType={r.choreAssignmentType}
+      assigneeIds={r.assigneeIds}
+      choreTitle={r.choreTitle}
+      onDone={page.reload}
+    />
+  );
 
   return (
     <section className="panel mt-6">
@@ -89,14 +119,39 @@ export default function ChoreHistoryPanel() {
             </span>
           </div>
 
-          <div className="mt-2 overflow-x-auto">
-            <table className="w-full min-w-[640px] text-left text-xs">
+          {/* Phone: one compact card per occurrence, nothing to scroll sideways. */}
+          <ul className="mt-2 divide-y md:hidden">
+            {rows.map((r) => (
+              <li key={r.id} className="py-2 text-xs">
+                <div className="flex items-start justify-between gap-2">
+                  <span className="min-w-0 break-words text-sm font-medium">{r.choreTitle}</span>
+                  <span className={`shrink-0 font-medium ${STATUS_COLOR[r.status] ?? ''}`}>{STATUS_LABEL[r.status] ?? r.status}</span>
+                </div>
+                <div className="mt-0.5 text-slate-500">
+                  {who(r)} · due {formatDate(r.dueDate)}
+                </div>
+                {(r.completedAt || r.approvedByUser) && (
+                  <div className="text-slate-500">
+                    {r.completedAt && <>done {formatDateTime(r.completedAt)}</>}
+                    {r.completedAt && r.approvedByUser && ' · '}
+                    {r.approvedByUser && <>approved by {r.approvedByUser.displayName}</>}
+                  </div>
+                )}
+                {canBackfill(r) && <div className="mt-1.5">{backfillBtn(r)}</div>}
+              </li>
+            ))}
+            {rows.length === 0 && !page.loading && <li className="py-3 text-center text-slate-400">No history yet.</li>}
+          </ul>
+
+          {/* Tablet and up: the full table. */}
+          <div className="mt-2 hidden overflow-x-auto md:block">
+            <table className="w-full text-left text-xs">
               <thead>
                 <tr className="border-b text-slate-500">
                   <th className="px-2 py-1.5">Chore</th>
+                  <th className="px-2 py-1.5">Who</th>
                   <th className="px-2 py-1.5">Due</th>
                   <th className="px-2 py-1.5">Status</th>
-                  <th className="px-2 py-1.5">Done by</th>
                   <th className="px-2 py-1.5">Approved by</th>
                   <th className="px-2 py-1.5">Completed</th>
                   <th className="px-2 py-1.5"></th>
@@ -106,24 +161,12 @@ export default function ChoreHistoryPanel() {
                 {rows.map((r) => (
                   <tr key={r.id} className="border-b last:border-0">
                     <td className="px-2 py-1.5 font-medium">{r.choreTitle}</td>
+                    <td className="px-2 py-1.5 text-slate-500">{who(r)}</td>
                     <td className="px-2 py-1.5 text-slate-500">{formatDateTime(r.dueDate)}</td>
                     <td className={`px-2 py-1.5 font-medium ${STATUS_COLOR[r.status] ?? ''}`}>{STATUS_LABEL[r.status] ?? r.status}</td>
-                    <td className="px-2 py-1.5 text-slate-500">{r.claimedByName ?? '-'}</td>
                     <td className="px-2 py-1.5 text-slate-500">{r.approvedByUser?.displayName ?? '-'}</td>
                     <td className="px-2 py-1.5 text-slate-500">{r.completedAt ? formatDateTime(r.completedAt) : '-'}</td>
-                    <td className="px-2 py-1.5">
-                      {(r.status === 'MISSED' || (r.status === 'OPEN' && new Date(r.dueDate).getTime() < Date.now())) &&
-                        Date.now() - new Date(r.dueDate).getTime() <= 14 * 86_400_000 && (
-                          <BackfillButton
-                            client={api}
-                            instanceId={r.id}
-                            assignmentType={r.choreAssignmentType}
-                            assigneeIds={r.assigneeIds}
-                            choreTitle={r.choreTitle}
-                            onDone={page.reload}
-                          />
-                        )}
-                    </td>
+                    <td className="px-2 py-1.5">{canBackfill(r) && backfillBtn(r)}</td>
                   </tr>
                 ))}
                 {rows.length === 0 && !page.loading && (
