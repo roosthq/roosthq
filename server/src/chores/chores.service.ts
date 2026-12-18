@@ -1607,7 +1607,7 @@ export class ChoresService {
   // common/pagination.ts) - this used to hard-cap at 300 with no way past
   // it, which was a real limitation once a family's had this running long
   // enough to actually hit it, not just "plenty for spot checks".
-  async history(familyId: string, actorId: string, choreId?: string, skip = 0, take = 50, missedOnly = false) {
+  async history(familyId: string, actorId: string, choreId?: string, skip = 0, take = 50) {
     await this.assertAdult(actorId);
     if (choreId) await this.ownedChore(familyId, choreId);
     // One timeline: each row sits at the moment it happened (completedAt) or, for
@@ -1617,16 +1617,13 @@ export class ChoresService {
     // (not yet due) occurrences are not history, so they are left out. Prisma
     // can't order by COALESCE, so the page of ids comes from SQL and the rows
     // are loaded in that order.
-    const missedSql = missedOnly
-      ? Prisma.sql`AND (i.status = 'MISSED' OR (i.status = 'OPEN' AND i.dueDate < NOW(3)))`
-      : Prisma.empty;
     const choreSql = choreId ? Prisma.sql`AND i.choreId = ${choreId}` : Prisma.empty;
     const idRows = await this.prisma.$queryRaw<Array<{ id: string }>>(Prisma.sql`
       SELECT i.id FROM ChoreInstance i
       JOIN Chore c ON c.id = i.choreId
       WHERE c.familyId = ${familyId}
         AND NOT (i.status = 'OPEN' AND i.dueDate >= NOW(3))
-        ${choreSql} ${missedSql}
+        ${choreSql}
       ORDER BY COALESCE(i.completedAt, i.dueDate) DESC, i.dueDate DESC, i.id DESC
       LIMIT ${take + 1} OFFSET ${skip}`);
     const found = await this.prisma.choreInstance.findMany({

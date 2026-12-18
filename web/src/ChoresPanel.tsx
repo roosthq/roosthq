@@ -20,7 +20,6 @@ import ProofButton from './ProofButton';
 import RewardRevealModal from './RewardRevealModal';
 import { STARTER_PACKS } from './starterPacks';
 import PendingPanel from './PendingPanel';
-import BackfillButton from './BackfillButton';
 import TokenBadge from './TokenBadge';
 import LucideIcon from './LucideIcon';
 import { useDialog } from './Dialog';
@@ -910,30 +909,6 @@ function ChoresPanel({
             </span>
           )}
         </div>
-        {isAdult &&
-          chore.instances
-            .filter((i) => i !== active && i.status === 'MISSED' && Date.now() - new Date(i.dueDate).getTime() <= 14 * 86_400_000)
-            .map((i) => {
-              const rowTz = chore.location?.timezone || fallbackTimezone;
-              const k = rowTz ? dateKeyInZone(new Date(new Date(i.dueDate).getTime() - 60_000), rowTz) : null;
-              const when = k
-                ? new Date(k.y, k.m - 1, k.d).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })
-                : new Date(i.dueDate).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
-              return (
-                <div key={i.id} className="mt-2 flex flex-wrap items-center gap-2 text-xs">
-                  <span className="font-medium text-red-500">Missed {when}</span>
-                  <BackfillButton
-                    client={client}
-                    instanceId={i.id}
-                    assignmentType={chore.assignmentType}
-                    assigneeIds={chore.assignees.map((x) => x.userId)}
-                    choreTitle={chore.title}
-                    tokenName={tokenName}
-                    onDone={() => void refresh()}
-                  />
-                </div>
-              );
-            })}
       </li>
     );
   }
