@@ -241,7 +241,9 @@ function CountdownsW({ p, d }: { p: ScreensaverWidgetPlacement; d: OverlayData }
         const n = daysUntil(todayKey, c.date);
         return (
           <div key={c.id} style={{ display: 'flex', alignItems: 'center', gap: '0.7em' }}>
-            <span style={{ fontSize: '2em' }}>{c.emoji}</span>
+            <span style={{ fontSize: '2em', lineHeight: 1, display: 'inline-flex' }}>
+              <LucideIcon name={c.emoji} size="1em" />
+            </span>
             <div>
               <div style={{ fontSize: '1.5em', fontWeight: 600, lineHeight: 1.1 }}>{c.title}</div>
               <div style={{ fontSize: '1.1em', color: SOFT }}>{n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : `in ${n} days`}</div>

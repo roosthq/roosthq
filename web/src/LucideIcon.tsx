@@ -58,6 +58,16 @@ export default function LucideIcon({
   size?: number | string;
   className?: string;
 }) {
+  // A raw emoji character (older countdowns and the synthetic birthday entries
+  // carry one instead of an icon key) is drawn as text, not looked up as an icon.
+  if (/[^\x00-\x7f]/.test(name)) {
+    return (
+      <span className={className} style={{ fontSize: size, lineHeight: 1 }} aria-hidden="true">
+        {name}
+      </span>
+    );
+  }
+
   const compound = /^(LUCIDE|NOTO|TWEMOJI|FLUENT_3D):(.+)$/i.exec(name);
   if (compound) return renderInSet(compound[2], compound[1].toUpperCase(), size, className);
 
