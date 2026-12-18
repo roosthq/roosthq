@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import ScreensaverOverlay, { type OverlayData } from './ScreensaverOverlay';
+import { useDialog } from './Dialog';
 import {
   ANCHORS,
   ANCHOR_LABEL,
@@ -131,6 +132,7 @@ export default function ScreensaverLayoutEditor({
   onPatch: (p: ScreensaverPatch) => Promise<void>;
   children?: ReactNode;
 }) {
+  const { confirm } = useDialog();
   const [ratio, setRatio] = useState(RATIOS[0]);
   const [selected, setSelected] = useState<ScreensaverWidgetId | null>('clock');
   // The layout as dragged but not yet saved. null = show what is saved.
@@ -196,6 +198,25 @@ export default function ScreensaverLayoutEditor({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [settings.layout]);
 
+  // A starting point repositions the widgets it covers, so a layout someone has
+  // spent time arranging must not be replaced by one stray tap. Only asks when
+  // the preset would actually change something.
+  async function startFrom(id: PresetId, label: string) {
+    const next = applyPreset(settings.layout, id);
+    const changed = WIDGET_IDS.filter((w) => {
+      const a = settings.layout[w];
+      const b = next[w];
+      return a.x !== b.x || a.y !== b.y || a.anchor !== b.anchor || a.scale !== b.scale || a.show !== b.show;
+    });
+    if (changed.length === 0) return;
+    const names = changed.map((w) => WIDGET_META[w].label).join(', ');
+    const ok = await confirm(
+      `"${label}" resets the position, size and on/off setting of ${changed.length} widget${changed.length === 1 ? '' : 's'} (${names}) and replaces anything you moved. Widgets it does not list stay where they are. This cannot be undone.`,
+      { title: 'Reset your positions?', confirmLabel: 'Reset positions', danger: true },
+    );
+    if (ok) onPatch({ layout: next });
+  }
+
   const sel = selected ? layout[selected] : null;
   const bg = settings.background;
   const canvasBg =
@@ -214,7 +235,7 @@ export default function ScreensaverLayoutEditor({
         {PRESETS.map((p) => (
           <button
             key={p.id}
-            onClick={() => onPatch({ layout: applyPreset(settings.layout, p.id as PresetId) })}
+            onClick={() => void startFrom(p.id as PresetId, p.label)}
             className="rounded-full border px-3 py-1 text-xs hover:bg-slate-50"
           >
             {p.label}
