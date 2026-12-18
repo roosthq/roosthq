@@ -32,7 +32,9 @@ function sampleData(): OverlayData {
   };
   const at = (h: number, m: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), h, m).toISOString();
   return {
-    now: d,
+    // 11:59 PM on purpose: it is the widest a 12-hour clock can get, so the box in
+    // the editor is as wide as the real clock will ever be.
+    now: new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59),
     weather: {
       tempF: 72,
       label: 'Partly cloudy',
@@ -53,11 +55,19 @@ function sampleData(): OverlayData {
       events: [
         { id: 'e1', uid: 'e1', calendarId: 'c', title: 'Soccer practice', start: { dateTime: at(16, 30) } },
         { id: 'e2', uid: 'e2', calendarId: 'c', title: 'Dentist', start: { dateTime: at(18, 0) } },
+        { id: 'e3', uid: 'e3', calendarId: 'c', title: 'Piano lesson', start: { dateTime: at(19, 0) } },
+        { id: 'e4', uid: 'e4', calendarId: 'c', title: 'Parent teacher night', start: { dateTime: at(19, 30) } },
       ],
       chores: [
         { id: 'c1', title: 'Feed the dog', dueTime: '17:00', assignedTo: 'Sam' },
         { id: 'c2', title: 'Set the table', dueTime: '17:45', assignedTo: 'Riley' },
         { id: 'c3', title: 'Take out recycling', dueTime: null, assignedTo: 'Anyone' },
+        { id: 'c4', title: 'Empty the dishwasher', dueTime: '18:15', assignedTo: 'Jo' },
+        { id: 'c5', title: 'Practice violin', dueTime: '18:30', assignedTo: 'Sam' },
+        { id: 'c6', title: 'Pack school bags', dueTime: '20:00', assignedTo: 'Riley' },
+        { id: 'c7', title: 'Water the plants', dueTime: null, assignedTo: 'Jo' },
+        { id: 'c8', title: 'Tidy your room', dueTime: '20:30', assignedTo: 'Sam' },
+        { id: 'c9', title: 'Fold the laundry', dueTime: null, assignedTo: 'Anyone' },
       ],
     },
     people: {
@@ -75,6 +85,8 @@ function sampleData(): OverlayData {
       countdowns: [
         { id: 'k1', title: "Riley's birthday", emoji: '🎂', date: key(12) },
         { id: 'k2', title: 'Beach trip', emoji: '🏖️', date: key(30) },
+        { id: 'k3', title: 'Grandma visits', emoji: '🏠', date: key(45) },
+        { id: 'k4', title: 'Winter break', emoji: '⛷️', date: key(60) },
       ],
       announcements: [{ id: 'a1', text: 'Grandma is visiting this weekend. Please tidy your rooms.' }],
     },

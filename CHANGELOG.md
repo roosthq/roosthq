@@ -6,6 +6,7 @@ All notable changes to Roost HQ. Releases are git tags (`v0.1.0`); the default
 ## Unreleased
 
 ### Changed
+- Screensaver layout editor preview: lists now fill to the "most rows" you chose (Today up to 10, Countdowns up to 4, Forecast up to 7 days) so you can see how far they reach, and the clock previews as 11:59 PM, the widest it can get.
 - New **Owner Settings** page (owner only) for everything that applies to the whole install:
   families, app updates, the shared Holidays calendar, the Learning question bank, and the
   default icon set. It replaces the owner-only "Instance" tab in Family Settings, which is now
